@@ -1,25 +1,32 @@
 # DramaKita Cloudflare integration
 
-This branch adds an API Worker scaffold without modifying the existing `index.html` UI.
+This branch contains the initial API Worker and D1 integration. The existing `index.html` interface has not been modified.
 
-## Worker
-- Worker name: `dramakita-api`
-- Health check: `GET /api/health`
+## Deployed Worker
+- Worker: `dramakita-api`
+- Public base URL: `https://dramakita-api.visitmybio.workers.dev`
+- Health route: `GET /api/health`
 - Proxy routes are restricted to the existing `/pinedrama/*` and `/dramabox/*` API namespaces.
-- Upstream API base is configured in `wrangler.toml`.
-- If the upstream requires a key, store it as a Worker secret named `UPSTREAM_API_KEY`; do not put API keys in frontend code.
+- Upstream API base: `https://api.sansekai.my.id/api`
+- Optional upstream key: store as a Worker secret named `UPSTREAM_API_KEY`; never place a key in frontend code.
 
-## Deploy
-1. Create a Worker in Cloudflare named `dramakita-api`.
-2. Connect this GitHub repository and select branch `integration/cloudflare-backend`, or deploy with Wrangler from this branch.
-3. Set `ALLOWED_ORIGIN` to the exact public site origin before production. The wildcard is for initial testing only.
-4. If needed, add secret `UPSTREAM_API_KEY`.
-5. Test `https://<worker-subdomain>/api/health`.
+## D1 database
+- Database: `dramakita-db`
+- Database ID: `9a0ec4d0-5e34-4896-ac03-3b2a41ff3c5e`
+- Region hint: APAC
+- Binding: `DB`
+- Tables created: `dramas` and `episodes`, with indexes.
 
-## D1 starter schema
-Create a D1 database, then apply `database/schema.sql`. D1 is not bound to the Worker yet; database ID and binding will be added after the database is created.
+The SQL used to create the tables is preserved in `database/schema.sql`.
+
+## Production configuration still required
+1. Replace `ALLOWED_ORIGIN = "*"` with the exact origin where the DramaKita frontend is hosted.
+2. If the upstream API requires authentication, add the secret `UPSTREAM_API_KEY` in the Worker settings.
+3. Test the health endpoint and the actual catalog, search, detail, and episode routes from the frontend origin.
+4. Only after those checks, connect the existing frontend API base URL to this Worker.
 
 ## Safety and scope
 - Existing app layout and `index.html` remain untouched.
-- This is an initial proxy scaffold, not a finished authentication system.
-- Admin authorization, shared catalog persistence, Apify ingestion, caching, and production CORS policy remain subsequent steps.
+- The Worker is an initial proxy and D1 resource binding, not a completed catalog persistence or admin authentication system.
+- Admin authorization, shared catalog read/write endpoints, Apify ingestion, and production caching remain subsequent tasks.
+- CORS currently uses a wildcard for initial testing; do not treat this as the final production policy.
