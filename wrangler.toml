@@ -1,0 +1,7 @@
+name = "dramakita-api"
+main = "src/index.js"
+compatibility_date = "2026-12-14"
+
+[vars]
+UPSTREAM_API_BASE = "https://api.sansekai.my.id/api"
+ALLOWED_ORIGIN = "*"
