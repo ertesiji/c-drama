@@ -1,0 +1,2768 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>DramaKita - Streaming Drama Pendek China</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- HLS.js untuk memutar stream .m3u8 jika API mengembalikan HLS -->
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#fff1f2',
+              100: '#ffe4e6',
+              400: '#fb7185',
+              500: '#f43f5e',
+              600: '#e11d48',
+              700: '#be123c',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Hilangkan scrollbar tapi tetap bisa di-scroll */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    /* Efek rasio aspek poster vertikal drama pendek (3:4) */
+    .aspect-poster {
+      aspect-ratio: 3 / 4;
+    }
+    /* TikTok style vertical snap scroll */
+    .tiktok-feed {
+      scroll-snap-type: y mandatory;
+      overflow-y: scroll;
+      height: 100dvh;
+    }
+    .tiktok-slide {
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+      height: 100dvh;
+    }
+    /* Transisi halus untuk auto-hide UI overlay pemutar */
+    .player-ui-overlay {
+      transition: opacity 0.3s ease, visibility 0.3s ease;
+    }
+    #player-view.ui-hidden .player-ui-overlay {
+      opacity: 0 !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
+    body {
+      -webkit-tap-highlight-color: transparent;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased selection:bg-brand-500 selection:text-white transition-colors duration-200">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 1: PUBLIC STREAMING VIEW (TANPA HERO, LANGSUNG KATEGORI & KARTU) -->
+  <!-- ===================================================================== -->
+  <div id="public-view" class="min-h-screen flex flex-col">
+    
+    <!-- Sticky Top Header -->
+    <header class="sticky top-0 z-30 bg-white/85 dark:bg-slate-950/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        
+        <!-- Logo & App Title -->
+        <div class="flex items-center gap-2.5 shrink-0 cursor-pointer" onclick="resetFilters()">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-rose-600 flex items-center justify-center text-white shadow-lg shadow-brand-500/25">
+            <i data-lucide="play" class="w-5 h-5 fill-current"></i>
+          </div>
+          <div>
+            <h1 id="header-app-name" class="font-extrabold text-lg tracking-tight leading-none">DramaKita</h1>
+            <span class="text-[10px] font-medium text-brand-500 tracking-wider uppercase">Short Drama PWA</span>
+          </div>
+        </div>
+
+        <!-- Search Bar -->
+        <div class="flex-1 max-w-md mx-2">
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input 
+              type="text" 
+              id="public-search-input"
+              oninput="handleSearch(this.value)"
+              placeholder="Cari judul drama, genre, tag..." 
+              class="w-full pl-10 pr-4 py-2 text-sm rounded-full bg-slate-100 dark:bg-slate-900 border border-transparent focus:border-brand-500 focus:bg-white dark:focus:bg-slate-950 outline-none transition"
+            />
+          </div>
+        </div>
+
+        <!-- Right Controls: Theme, PWA Install, Admin Dashboard -->
+        <div class="flex items-center gap-2 shrink-0">
+          <button 
+            id="btn-install-pwa" 
+            onclick="triggerPWAInstall()" 
+            class="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition"
+            title="Install Aplikasi PWA"
+          >
+            <i data-lucide="download" class="w-3.5 h-3.5 text-brand-500"></i>
+            <span>Install</span>
+          </button>
+
+          <button 
+            onclick="toggleTheme()" 
+            class="p-2.5 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition"
+            title="Ganti Tema"
+          >
+            <i id="theme-icon" data-lucide="sun" class="w-4 h-4"></i>
+          </button>
+
+          <button 
+            onclick="switchView('admin')" 
+            class="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-md shadow-brand-600/20 transition"
+          >
+            <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Admin</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Category Pill Bar (Tepat di bawah Header tanpa Hero) -->
+      <div class="border-t border-slate-100 dark:border-slate-900/80 bg-white/60 dark:bg-slate-950/60">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar" id="category-bar">
+          <!-- Kategori akan dirender dinamis via JS -->
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Drama Grid Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
+      
+      <!-- Filter Info & Sort Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
+        <div class="flex items-center gap-2">
+          <h2 id="active-category-title" class="text-base sm:text-lg font-bold">Semua Drama</h2>
+          <span id="drama-count-badge" class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-brand-500/10 text-brand-500">0</span>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <select 
+            id="sort-select" 
+            onchange="handleSort(this.value)"
+            class="text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 outline-none focus:border-brand-500"
+          >
+            <option value="popular">Terpopuler (Views)</option>
+            <option value="episodes">Episode Terbanyak</option>
+            <option value="newest">Terbaru Ditambahkan</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Slot 1: Iklan AdSense Banner Atas Beranda -->
+      <div id="adsense-home-banner-container" class="hidden mb-6 rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-800/80 bg-white/60 dark:bg-slate-900/50 p-2 text-center">
+        <span class="block text-[9px] uppercase tracking-widest text-slate-400 mb-1">Advertisement</span>
+        <div id="adsense-home-slot-inner" class="min-h-[90px] flex items-center justify-center"></div>
+      </div>
+
+      <!-- Drama Thumbnail Cards Grid -->
+      <div id="drama-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-5">
+        <!-- Kartu drama dirender dinamis via JS -->
+      </div>
+
+      <!-- Slot 7: Iklan AdSense Banner Bawah Beranda -->
+      <div id="adsense-footer-banner-container" class="hidden mt-8 rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-800/80 bg-white/60 dark:bg-slate-900/50 p-2 text-center">
+        <span class="block text-[9px] uppercase tracking-widest text-slate-400 mb-1">Advertisement</span>
+        <div id="adsense-footer-slot-inner" class="min-h-[90px] flex items-center justify-center"></div>
+      </div>
+
+      <!-- Empty State -->
+      <div id="empty-state" class="hidden py-20 text-center">
+        <div class="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-900 flex items-center justify-center mx-auto mb-4 text-slate-400">
+          <i data-lucide="film" class="w-8 h-8"></i>
+        </div>
+        <h3 class="text-base font-bold mb-1">Drama tidak ditemukan</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Coba kata kunci pencarian lain atau pilih kategori "Semua".</p>
+        <button onclick="resetFilters()" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold hover:bg-brand-700 transition">
+          Reset Filter
+        </button>
+      </div>
+    </main>
+
+    <!-- Minimalist Footer -->
+    <footer class="border-t border-slate-200/80 dark:border-slate-800/80 py-6 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+      <p>&copy; 2026 <span id="footer-app-name" class="font-semibold text-slate-700 dark:text-slate-300">DramaKita</span> • PWA Short Drama Streaming Platform.</p>
+    </footer>
+
+    <!-- Slot 3: Anchor Sticky Bottom Ad (Melayang di Bawah Layar Beranda) -->
+    <div id="adsense-anchor-sticky" class="fixed bottom-0 inset-x-0 z-40 hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-2xl px-3 py-2">
+      <div class="max-w-3xl mx-auto relative flex items-center justify-center min-h-[52px]">
+        <button onclick="dismissAnchorAd()" title="Tutup Iklan Anchor" class="absolute -top-5 right-0 px-2 py-0.5 rounded-t-lg bg-slate-800 text-white text-[10px] font-bold border border-b-0 border-slate-700 hover:bg-rose-600 transition">
+          Iklan ✕
+        </button>
+        <div id="adsense-anchor-slot-inner" class="w-full flex items-center justify-center overflow-hidden"></div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 2: COMPLETE ADMIN DASHBOARD (SIDEBAR, JSON GENERATOR, SETTINGS)  -->
+  <!-- ===================================================================== -->
+  <div id="admin-view" class="hidden min-h-screen flex bg-slate-100 dark:bg-slate-950">
+    
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" onclick="toggleAdminSidebar()" class="fixed inset-0 bg-black/60 z-40 hidden lg:hidden backdrop-blur-xs"></div>
+
+    <!-- Admin Sidebar -->
+    <aside id="admin-sidebar" class="fixed lg:static inset-y-0 left-0 z-50 w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+      <div class="h-16 px-5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-brand-600 flex items-center justify-center text-white">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+          </div>
+          <span class="font-extrabold text-base tracking-tight">Admin Studio</span>
+        </div>
+        <button onclick="toggleAdminSidebar()" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <nav class="flex-1 p-4 space-y-1.5 overflow-y-auto">
+        <button onclick="switchAdminTab('dashboard')" data-tab="dashboard" class="admin-nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition bg-brand-50 dark:bg-brand-500/10 text-brand-600 dark:text-brand-400">
+          <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+          <span>Ringkasan & Statistik</span>
+        </button>
+
+        <button onclick="switchAdminTab('generator')" data-tab="generator" class="admin-nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition">
+          <i data-lucide="file-json" class="w-4 h-4"></i>
+          <span>Sync API & Generate JSON</span>
+        </button>
+
+        <button onclick="switchAdminTab('dramas')" data-tab="dramas" class="admin-nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition">
+          <i data-lucide="clapperboard" class="w-4 h-4"></i>
+          <span>Kelola Daftar Drama</span>
+        </button>
+
+        <button onclick="switchAdminTab('ads')" data-tab="ads" class="admin-nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition">
+          <i data-lucide="badge-dollar-sign" class="w-4 h-4"></i>
+          <span>Slot Iklan & AdSense</span>
+        </button>
+
+        <button onclick="switchAdminTab('settings')" data-tab="settings" class="admin-nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+          <span>Pengaturan PWA</span>
+        </button>
+      </nav>
+
+      <div class="p-4 border-t border-slate-200 dark:border-slate-800">
+        <button onclick="switchView('public')" class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-semibold transition">
+          <i data-lucide="external-link" class="w-4 h-4"></i>
+          <span>Lihat Aplikasi Publik</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Admin Main Content -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="h-16 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-8 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <button onclick="toggleAdminSidebar()" class="lg:hidden p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+          <h2 id="admin-page-title" class="font-bold text-base sm:text-lg">Ringkasan & Statistik</h2>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button onclick="toggleTheme()" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+            <i data-lucide="sun" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-1 p-4 sm:p-8 max-w-6xl w-full mx-auto space-y-6">
+        
+        <!-- TAB 1: DASHBOARD STATS -->
+        <section id="tab-dashboard" class="admin-tab-content space-y-6">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-medium text-slate-500">Total Judul Drama</span>
+                <div class="w-8 h-8 rounded-lg bg-brand-500/10 text-brand-500 flex items-center justify-center">
+                  <i data-lucide="film" class="w-4 h-4"></i>
+                </div>
+              </div>
+              <p id="stat-total-dramas" class="text-2xl font-extrabold">0</p>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-medium text-slate-500">Total Akumulasi Views</span>
+                <div class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+                  <i data-lucide="eye" class="w-4 h-4"></i>
+                </div>
+              </div>
+              <p id="stat-total-views" class="text-2xl font-extrabold">0</p>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-medium text-slate-500">Total Episode</span>
+                <div class="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-500 flex items-center justify-center">
+                  <i data-lucide="layers" class="w-4 h-4"></i>
+                </div>
+              </div>
+              <p id="stat-total-episodes" class="text-2xl font-extrabold">0</p>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-medium text-slate-500">Kategori Aktif</span>
+                <div class="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center">
+                  <i data-lucide="tags" class="w-4 h-4"></i>
+                </div>
+              </div>
+              <p id="stat-total-categories" class="text-2xl font-extrabold">0</p>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <h3 class="font-bold text-base mb-1">Sinkronisasi Cepat dari API / Dataset</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Tarik katalog drama dari endpoint <code class="text-brand-500 font-mono">api.sansekai.my.id</code> atau upload file <code class="text-brand-500 font-mono">.json</code> hasil scraper.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="fetchFromApiEndpoint()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-2 transition">
+                <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                <span>Sync API Sekarang</span>
+              </button>
+              <button onclick="switchAdminTab('generator')" class="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-2 transition">
+                <i data-lucide="code" class="w-4 h-4"></i>
+                <span>Import / Upload JSON</span>
+              </button>
+              <button onclick="switchAdminTab('ads')" class="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold flex items-center gap-2 transition">
+                <i data-lucide="badge-dollar-sign" class="w-4 h-4"></i>
+                <span>Atur Slot Iklan</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: API SYNC & JSON GENERATOR -->
+        <section id="tab-generator" class="admin-tab-content hidden space-y-5">
+          <!-- Live API Fetcher Box -->
+          <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="font-bold text-base flex items-center gap-2">
+                  <i data-lucide="globe" class="w-4 h-4 text-emerald-500"></i>
+                  <span>Tarik Data Langsung dari Endpoint API</span>
+                </h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Pilih preset endpoint atau masukkan URL kustom untuk otomatis men-generate kartu drama.</p>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button onclick="applyApiPreset('foryou')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-brand-500/10 text-brand-500 hover:bg-brand-500/20 transition">/foryou</button>
+                <button onclick="applyApiPreset('trending')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-amber-500/10 text-amber-500 hover:bg-amber-500/20 transition">/trending</button>
+                <button onclick="applyApiPreset('search')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-indigo-500/10 text-indigo-500 hover:bg-indigo-500/20 transition">/search</button>
+              </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2.5">
+              <div class="flex-1 relative">
+                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-bold rounded bg-emerald-500/15 text-emerald-500">GET</span>
+                <input 
+                  type="url" 
+                  id="api-endpoint-input"
+                  value="https://api.sansekai.my.id/api/pinedrama/foryou?lang=id"
+                  placeholder="https://api.sansekai.my.id/api/pinedrama/foryou?lang=id"
+                  class="w-full pl-14 pr-4 py-2.5 text-xs font-mono rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-emerald-500 outline-none"
+                />
+              </div>
+              <button 
+                id="btn-fetch-api"
+                onclick="fetchFromApiEndpoint()" 
+                class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 shrink-0 transition"
+              >
+                <i id="api-fetch-icon" data-lucide="cloud-download" class="w-4 h-4"></i>
+                <span id="api-fetch-text">Fetch & Generate</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Manual JSON Editor & File Upload Box -->
+          <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="font-bold text-base">Generate Drama dari JSON / File Scraper</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Mendukung dataset <code class="text-brand-500">NetShort 1080p Scraper</code>, <code class="text-brand-500">DramaBox Scraper</code>, <code class="text-brand-500">MovieBox (Indo Movie)</code>, & <code class="text-brand-500">PineDrama</code>.</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <input type="file" id="json-file-input" accept=".json,application/json" onchange="handleJSONFileUpload(event)" class="hidden" />
+                <button onclick="document.getElementById('json-file-input').click()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500/15 text-indigo-400 hover:bg-indigo-500/25 flex items-center gap-1.5 transition">
+                  <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                  <span>Upload File .json</span>
+                </button>
+                <button onclick="fillSampleJSON()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+                  Contoh JSON
+                </button>
+                <button onclick="clearJSONInput()" class="px-3 py-1.5 rounded-lg text-xs font-medium text-rose-500 hover:bg-rose-500/10 transition">
+                  Bersihkan
+                </button>
+              </div>
+            </div>
+
+            <textarea 
+              id="json-input-area" 
+              rows="11" 
+              placeholder='Tempel isi JSON di sini atau klik "Upload File .json" untuk mengimpor dataset...'
+              class="w-full p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono text-xs focus:border-brand-500 outline-none"
+            ></textarea>
+
+            <div class="flex flex-wrap items-center justify-between gap-4 pt-2">
+              <div class="flex items-center gap-4 text-xs">
+                <label class="flex items-center gap-2 cursor-pointer">
+                  <input type="radio" name="import-mode" value="merge" checked class="accent-brand-600">
+                  <span>Gabungkan & Update (Merge)</span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer">
+                  <input type="radio" name="import-mode" value="replace" class="accent-brand-600">
+                  <span>Timpa Semua Data (Replace)</span>
+                </label>
+              </div>
+
+              <button onclick="processJSONImport()" class="px-6 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-lg shadow-brand-600/20 flex items-center gap-2 transition">
+                <i data-lucide="sparkles" class="w-4 h-4"></i>
+                <span>Generate Kartu Drama</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: MANAGE DRAMAS TABLE -->
+        <section id="tab-dramas" class="admin-tab-content hidden space-y-4">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+            <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <h3 class="font-bold text-sm">Daftar Drama Tersimpan</h3>
+              <button onclick="resetToDefaultData()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-500/10 text-amber-500 hover:bg-amber-500/20 transition">
+                Reset ke Data Awal
+              </button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-400 uppercase text-[10px]">
+                    <th class="py-3 px-4">Poster & Judul</th>
+                    <th class="py-3 px-4">Episode / Sumber</th>
+                    <th class="py-3 px-4">Views</th>
+                    <th class="py-3 px-4">Kategori / Genre</th>
+                    <th class="py-3 px-4 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-drama-table" class="divide-y divide-slate-100 dark:divide-slate-800/60">
+                  <!-- Baris drama dirender dinamis -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3.5: SLOT IKLAN & ADSENSE MANAGER -->
+        <section id="tab-ads" class="admin-tab-content hidden space-y-6">
+          <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-6">
+            <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+              <div>
+                <h3 class="font-bold text-base flex items-center gap-2">
+                  <i data-lucide="badge-dollar-sign" class="w-5 h-5 text-emerald-500"></i>
+                  <span>Manajemen Slot Iklan & Google AdSense</span>
+                </h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Kelola 8 posisi slot iklan AdSense atau kode HTML/Banner kustom di halaman publik & pemutar video.</p>
+              </div>
+              <label class="flex items-center gap-2.5 px-4 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 cursor-pointer">
+                <input type="checkbox" id="ads-master-enabled" class="w-4 h-4 accent-emerald-600" />
+                <span class="text-xs font-bold text-emerald-500">Aktifkan Semua Slot Iklan</span>
+              </label>
+            </div>
+
+            <!-- Publisher ID & Mode Pratinjau -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-semibold mb-1.5">Google AdSense Publisher ID</label>
+                <input type="text" id="ads-client-id" placeholder="ca-pub-1234567890123456" class="w-full px-3.5 py-2.5 text-xs font-mono rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 outline-none focus:border-emerald-500" />
+                <p class="text-[10px] text-slate-400 mt-1">Otomatis menyuntikkan skrip resmi <code class="text-emerald-400">adsbygoogle.js</code> ke halaman.</p>
+              </div>
+
+              <div class="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                <div>
+                  <p class="text-xs font-bold">Mode Pratinjau Placeholder Slot</p>
+                  <p class="text-[11px] text-slate-500">Tampilkan kotak simulasi posisi iklan saat ID AdSense belum diisi/disetujui.</p>
+                </div>
+                <input type="checkbox" id="ads-preview-placeholder" class="w-4 h-4 accent-brand-600" />
+              </div>
+            </div>
+
+            <!-- 8 Kartu Pengaturan Slot Iklan -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <!-- Slot 1: Top Banner Beranda -->
+              <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    1. Banner Atas Beranda
+                  </span>
+                  <input type="checkbox" id="slot-home-top-enabled" class="w-4 h-4 accent-emerald-600" />
+                </div>
+                <input type="text" id="slot-home-top-id" placeholder="AdSense Slot ID (misal: 1234567890)" class="w-full px-3 py-2 text-xs font-mono rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 outline-none focus:border-emerald-500" />
+                <p class="text-[10px] text-slate-400">Tampil responsif tepat di atas grid daftar kartu drama.</p>
+              </div>
+
+              <!-- Slot 2: Native In-Feed Grid Drama -->
+              <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                    2. Native In-Feed Katalog
+                  </span>
+                  <input type="checkbox" id="slot-infeed-enabled" class="w-4 h-4 accent-emerald-600" />
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                  <input type="text" id="slot-infeed-id" placeholder="Slot ID Native" class="col-span-2 px-3 py-2 text-xs font-mono rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 outline-none focus:border-emerald-500" />
+                  <input type="number" min="2" max="30" id="slot-infeed-every" value="6" title="Sisipkan setiap N kartu" class="px-3 py-2 text-xs font-mono rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 outline-none focus:border-emerald-500" />
+                </div>
+                <p class="text-[10px] text-slate-400">Menyisipkan kartu Native Ad setiap kelipatan N kartu drama.</p>
+              </div>
+
+              <!-- Slot 3: Anchor Sticky Bottom -->
+              <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-cyan-500"></span>
+                    3. Anchor Sticky Bottom
+                  </span>
+                  <input type="checkbox" id="slot-anchor-enabled" class="w-4 h-4 accent-emerald-600" />
+                </div>
+                <input type="text" id="slot-anchor-id" placeholder="Slot ID Anchor (320x50 / Auto)" class="w-full px-3 py-2 text-xs font-mono rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 outline-none focus:border-emerald-500" />
+                <p class="text-[10px] text-slate-400">Melayang tipis di bagian bawah layar beranda (dapat ditutup user).</p>
+              </div>
+
+              <!-- Slot 4: Interstitial Jeda Episode -->
+              <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+                    4. Interstitial Jeda Episode
+                  </span>
+                  <input type="checkbox" id="slot-player-enabled" class="w-4 h-4 accent-emerald-600" />
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                  <input type="text" id="slot-player-id" placeholder="Slot ID 300x250" class="col-span-2 px-3 py-2 text-xs font-mono rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 outline-none focus:border-emerald-500" />
+                  <input type="number" min="1" max="50" id="slot-player-interval" value="5" title="Muncul setiap N episode" class="px-3 py-2 text-xs font-mono rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 outline-none focus:border-emerald-500" />
+                </div>
+                <p class="text-[10px] text-slate-400">Popup sponsor saat penonton berpindah setiap kelipatan N episode.</p>
+              </div>
+
+              <!-- Slot 5: Rewarded Video Unlock Episode VIP -->
+              <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-amber-500/30 space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold flex items-center gap-1.5 text-amber-500">
+                    <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                    5. Rewarded Unlock Episode VIP
+                  </span>
+                  <input type="checkbox" id="slot-rewarded-enabled" class="w-4 h-4 accent-amber-500" />
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                  <input type="text" id="slot-rewarded-id" placeholder="Slot ID Rewarded" class="col-span-2 px-3 py-2 text-xs font-mono rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 outline-none focus:border-amber-500" />
+                  <input type="number" min="2" max="100" id="slot-rewarded-start-ep" value="4" title="Kunci mulai Episode ke-N" class="px-3 py-2 text-xs font-mono rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 outline-none focus:border-amber-500" />
+                </div>
+                <p class="text-[10px] text-slate-400">Kunci Episode ke-N ke atas; penonton tonton iklan 15 detik untuk buka gratis.</p>
+              </div>
+
+              <!-- Slot 6: Vertical Full-Screen Swipe Ad (Rekomendasi Terbaik Short Drama) -->
+              <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-brand-500/30 space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold flex items-center gap-1.5 text-brand-500">
+                    <span class="w-2 h-2 rounded-full bg-brand-500"></span>
+                    6. Vertical Swipe Ad (TikTok Style) ★
+                  </span>
+                  <input type="checkbox" id="slot-vertical-swipe-enabled" class="w-4 h-4 accent-brand-600" />
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                  <input type="text" id="slot-vertical-swipe-id" placeholder="Slot ID Vertikal" class="col-span-2 px-3 py-2 text-xs font-mono rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 outline-none focus:border-brand-500" />
+                  <input type="number" min="2" max="30" id="slot-vertical-swipe-every" value="3" title="Muncul setiap N slide" class="px-3 py-2 text-xs font-mono rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 outline-none focus:border-brand-500" />
+                </div>
+                <p class="text-[10px] text-slate-400">Rekomendasi terbaik: Iklan layar penuh 9:16 disisipkan mulus saat scroll episode.</p>
+              </div>
+
+              <!-- Slot 7: Banner Bawah Beranda -->
+              <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-purple-500"></span>
+                    7. Banner Bawah Beranda
+                  </span>
+                  <input type="checkbox" id="slot-home-bottom-enabled" class="w-4 h-4 accent-emerald-600" />
+                </div>
+                <input type="text" id="slot-home-bottom-id" placeholder="AdSense Slot ID (misal: 5566778899)" class="w-full px-3 py-2 text-xs font-mono rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 outline-none focus:border-emerald-500" />
+                <p class="text-[10px] text-slate-400">Tampil responsif di bagian bawah grid katalog sebelum footer.</p>
+              </div>
+
+              <!-- Slot 8: Vignette Exit-Player Ad -->
+              <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-teal-500"></span>
+                    8. Vignette Keluar Pemutar ★
+                  </span>
+                  <input type="checkbox" id="slot-vignette-enabled" class="w-4 h-4 accent-emerald-600" />
+                </div>
+                <input type="text" id="slot-vignette-id" placeholder="Slot ID Vignette (300x250)" class="w-full px-3 py-2 text-xs font-mono rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 outline-none focus:border-emerald-500" />
+                <p class="text-[10px] text-slate-400">Muncul 1x saat penonton menekan tombol kembali dari pemutar ke beranda.</p>
+              </div>
+            </div>
+
+            <!-- Kode HTML Iklan Kustom / Alternatif -->
+            <div class="space-y-2">
+              <label class="block text-xs font-semibold">Kode HTML Iklan Kustom / Fallback (Opsional)</label>
+              <textarea id="ads-custom-html" rows="3" placeholder='<a href="https://..." target="_blank"><img src="https://..." alt="Promo" /></a>' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono text-xs focus:border-emerald-500 outline-none"></textarea>
+              <p class="text-[10px] text-slate-400">Ditampilkan di dalam slot banner apabila AdSense belum dikonfigurasi.</p>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-end gap-3 pt-2">
+              <button onclick="saveAdSenseSettings()" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-lg shadow-emerald-600/20 flex items-center gap-2 transition">
+                <i data-lucide="save" class="w-4 h-4"></i>
+                <span>Simpan Konfigurasi Slot Iklan</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: PWA & API SETTINGS -->
+        <section id="tab-settings" class="admin-tab-content hidden space-y-6">
+          <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-6">
+            <div>
+              <h3 class="font-bold text-base">Pengaturan API & Aplikasi PWA</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Konfigurasi Base URL dan 5 endpoint utama dari <code class="text-brand-500">api.sansekai.my.id</code>.</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-semibold mb-1.5">Nama Aplikasi PWA</label>
+                <input type="text" id="setting-app-name" class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 outline-none focus:border-brand-500" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold mb-1.5">Parameter Bahasa (lang)</label>
+                <select id="setting-api-lang" class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 outline-none focus:border-brand-500">
+                  <option value="id">Indonesia (id)</option>
+                  <option value="en">English (en)</option>
+                  <option value="zh">Mandarin (zh)</option>
+                </select>
+              </div>
+
+              <div class="md:col-span-2">
+                <label class="block text-xs font-semibold mb-1.5">Base URL API Sansekai</label>
+                <input type="url" id="setting-api-base" placeholder="https://api.sansekai.my.id/api" class="w-full px-3.5 py-2.5 text-xs font-mono rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 outline-none focus:border-brand-500" />
+              </div>
+
+              <div class="md:col-span-2">
+                <label class="block text-xs font-semibold mb-1.5">API Key / Bearer Token (Wajib jika muncul HTTP 401)</label>
+                <input type="text" id="setting-api-key" placeholder="Masukkan API Key atau Token dari api.sansekai.my.id..." class="w-full px-3.5 py-2.5 text-xs font-mono rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 outline-none focus:border-brand-500" />
+                <p class="text-[10px] text-slate-400 mt-1">Akan otomatis dikirim sebagai header <code class="text-brand-400">Authorization</code>, <code class="text-brand-400">x-api-key</code>, dan parameter <code class="text-brand-400">apikey</code>.</p>
+              </div>
+            </div>
+
+            <!-- 5 Path Endpoint -->
+            <div class="border-t border-slate-200 dark:border-slate-800 pt-5 space-y-3">
+              <div class="flex items-center justify-between">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">Path Endpoint API</h4>
+                <div class="flex gap-3">
+                  <button onclick="applyDramaBoxEndpoints()" class="text-[11px] font-semibold text-indigo-400 hover:underline">Preset DramaBox</button>
+                  <button onclick="resetApiEndpointsToDefault()" class="text-[11px] font-semibold text-brand-500 hover:underline">Preset PineDrama</button>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-500 mb-1">For You</label>
+                  <input type="text" id="setting-ep-foryou" class="w-full px-3 py-2 text-xs font-mono rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 outline-none focus:border-brand-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-500 mb-1">Trending</label>
+                  <input type="text" id="setting-ep-trending" class="w-full px-3 py-2 text-xs font-mono rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 outline-none focus:border-brand-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-500 mb-1">Search</label>
+                  <input type="text" id="setting-ep-search" class="w-full px-3 py-2 text-xs font-mono rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 outline-none focus:border-brand-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-500 mb-1">Detail Drama</label>
+                  <input type="text" id="setting-ep-detail" class="w-full px-3 py-2 text-xs font-mono rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 outline-none focus:border-brand-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-500 mb-1">Get Episode Stream</label>
+                  <input type="text" id="setting-ep-episode" class="w-full px-3 py-2 text-xs font-mono rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 outline-none focus:border-brand-500" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Tampilan Kartu & Opsi PWA -->
+            <div class="border-t border-slate-200 dark:border-slate-800 pt-5 space-y-3">
+              <label class="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 cursor-pointer">
+                <div>
+                  <p class="text-xs font-bold">Tampilkan Badge "GRATIS" (is_limited_free)</p>
+                  <p class="text-[11px] text-slate-500">Menampilkan label gratis pada pojok kiri atas thumbnail drama.</p>
+                </div>
+                <input type="checkbox" id="setting-show-free-badge" class="w-4 h-4 accent-brand-600" />
+              </label>
+
+              <label class="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 cursor-pointer">
+                <div>
+                  <p class="text-xs font-bold">Tampilkan Jumlah Penayangan (Views)</p>
+                  <p class="text-[11px] text-slate-500">Menampilkan format singkat jumlah penonton (misal: 200.7M) di thumbnail.</p>
+                </div>
+                <input type="checkbox" id="setting-show-views" class="w-4 h-4 accent-brand-600" />
+              </label>
+
+              <label class="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 cursor-pointer">
+                <div>
+                  <p class="text-xs font-bold">Pencarian Live API</p>
+                  <p class="text-[11px] text-slate-500">Menggunakan endpoint pencarian API saat kata kunci tidak ditemukan secara lokal.</p>
+                </div>
+                <input type="checkbox" id="setting-live-api" class="w-4 h-4 accent-brand-600" />
+              </label>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <button onclick="testApiConnection()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold flex items-center gap-2 transition">
+                <i data-lucide="wifi" class="w-4 h-4 text-emerald-500"></i>
+                <span>Tes Koneksi API</span>
+              </button>
+
+              <button onclick="saveAppSettings()" class="px-6 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-lg shadow-brand-600/20 transition">
+                Simpan Pengaturan
+              </button>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 3: FULL-SCREEN TIKTOK / SHORT-DRAMA VERTICAL SWIPE PLAYER        -->
+  <!-- ===================================================================== -->
+  <div id="player-view" class="fixed inset-0 z-50 hidden bg-black text-white select-none">
+    
+    <!-- Top Floating Header Overlay -->
+    <div id="player-top-overlay" class="player-ui-overlay fixed top-0 inset-x-0 z-30 bg-gradient-to-b from-black/80 via-black/40 to-transparent px-4 pt-4 pb-8 flex items-center justify-between pointer-events-none">
+      <button onclick="closeVerticalPlayer()" class="pointer-events-auto flex items-center gap-2 px-3 py-2 rounded-full bg-black/50 hover:bg-black/80 backdrop-blur-md border border-white/15 text-xs font-semibold transition">
+        <i data-lucide="arrow-left" class="w-4 h-4"></i>
+        <span>Beranda</span>
+      </button>
+
+      <div class="text-center pointer-events-none px-2 max-w-[60%]">
+        <p id="player-header-title" class="font-bold text-xs sm:text-sm truncate drop-shadow">Judul Drama</p>
+        <p id="player-header-ep" class="text-[11px] text-brand-400 font-semibold">Episode 1</p>
+      </div>
+
+      <button onclick="toggleEpisodeDrawer()" class="pointer-events-auto flex items-center gap-1.5 px-3 py-2 rounded-full bg-brand-600/90 hover:bg-brand-600 text-xs font-bold shadow-lg transition">
+        <i data-lucide="list-video" class="w-4 h-4"></i>
+        <span>Eps</span>
+      </button>
+    </div>
+
+    <!-- Vertical Snap Feed Container (Scroll ke bawah untuk Episode Berikutnya) -->
+    <div id="tiktok-feed-container" class="tiktok-feed no-scrollbar w-full max-w-md mx-auto bg-neutral-950 relative shadow-2xl">
+      <!-- Slide episode dirender dinamis di sini -->
+    </div>
+
+    <!-- Slot 4: Overlay Iklan AdSense Interstitial di Pemutar -->
+    <div id="player-adsense-modal" class="fixed inset-0 z-40 hidden bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-5">
+      <div class="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-5 text-center space-y-4 shadow-2xl">
+        <div class="flex items-center justify-between text-[11px] text-slate-400">
+          <span class="px-2 py-0.5 rounded bg-slate-800 font-semibold uppercase tracking-wider">Iklan Sponsor</span>
+          <button id="btn-close-player-ad" onclick="closePlayerAdModal()" class="px-3 py-1 rounded-full bg-brand-600 hover:bg-brand-700 text-white font-bold transition">
+            Lanjut Nonton ✕
+          </button>
+        </div>
+        <div id="adsense-player-slot-inner" class="min-h-[250px] flex items-center justify-center bg-slate-950 rounded-2xl overflow-hidden p-2"></div>
+      </div>
+    </div>
+
+    <!-- Slot 5: Modal Rewarded Video (Tonton Iklan untuk Buka Episode VIP) -->
+    <div id="player-rewarded-modal" class="fixed inset-0 z-50 hidden bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-5">
+      <div class="w-full max-w-sm bg-slate-900 border border-amber-500/40 rounded-3xl p-5 text-center space-y-4 shadow-2xl">
+        <div class="flex items-center justify-between text-[11px]">
+          <span class="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400 font-bold uppercase tracking-wider">Rewarded Ad</span>
+          <span id="rewarded-countdown-badge" class="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 font-mono font-bold">15d</span>
+        </div>
+        <div id="adsense-rewarded-slot-inner" class="min-h-[250px] flex items-center justify-center bg-slate-950 rounded-2xl overflow-hidden p-2"></div>
+        <div class="flex items-center gap-2">
+          <button onclick="cancelRewardedModal()" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition">
+            Batal
+          </button>
+          <button id="btn-claim-rewarded" disabled onclick="claimRewardedUnlock()" class="flex-1 py-2.5 rounded-xl bg-amber-500 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-xs font-extrabold transition">
+            Tunggu Selesai...
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Sheet Drawer Daftar Episode (Opsional saat tombol Eps diklik) -->
+    <div id="episode-drawer" class="fixed inset-0 z-40 hidden">
+      <div onclick="toggleEpisodeDrawer()" class="absolute inset-0 bg-black/70 backdrop-blur-xs"></div>
+      <div class="absolute bottom-0 inset-x-0 max-w-md mx-auto bg-slate-900 border-t border-slate-800 rounded-t-3xl p-5 max-h-[70dvh] flex flex-col">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div>
+            <h4 id="drawer-drama-title" class="font-bold text-sm line-clamp-1">Daftar Episode</h4>
+            <p id="drawer-drama-meta" class="text-[11px] text-slate-400 mt-0.5">0 Episode</p>
+          </div>
+          <button onclick="toggleEpisodeDrawer()" class="p-2 rounded-full bg-slate-800 text-slate-300 hover:text-white">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <div id="drawer-episode-grid" class="grid grid-cols-5 gap-2 overflow-y-auto py-4 pr-1">
+          <!-- Tombol episode -->
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT LOGIC & PWA MANIFEST GENERATOR                             -->
+  <!-- ===================================================================== -->
+  <script>
+    // 1. DEFAULT API ENDPOINT CONFIG (SANSEKAI PINEDRAMA & DRAMABOX)
+    const DEFAULT_API_CONFIG = {
+      baseUrl: 'https://api.sansekai.my.id/api',
+      lang: 'id',
+      endpoints: {
+        foryou: '/pinedrama/foryou',
+        trending: '/pinedrama/trending',
+        search: '/pinedrama/search',
+        detail: '/pinedrama/detail',
+        getEpisode: '/pinedrama/get-episode'
+      }
+    };
+
+    const DRAMABOX_API_ENDPOINTS = {
+      foryou: '/dramabox/foryou',
+      trending: '/dramabox/trending',
+      search: '/dramabox/search',
+      detail: '/dramabox/detail',
+      getEpisode: '/dramabox/allepisode'
+    };
+
+    // 2. INITIAL DATASET (MENDUKUNG PINEDRAMA, DRAMABOX SCRAPER, & MOVIEBOX)
+    const INITIAL_JSON_DATA = {
+      "has_more": true,
+      "cursor": "1:16:15",
+      "collections": [
+        {
+          "collection_id": "7715539423068181511",
+          "title": "Rahasia Terbungkus Pakaian Sederhana",
+          "description": null,
+          "total_episodes": 85,
+          "views": 200668692,
+          "categories": "Ikatan keluarga, Keluarga dan etika, Masyarakat kelas atas",
+          "tags": ["Ikatan keluarga", "Keluarga dan etika", "Masyarakat kelas atas"],
+          "is_limited_free": true,
+          "label_hot": false,
+          "label_new": false,
+          "cover": "https://p16-common-sign.tiktokcdn.com/tos-alisg-i-xbj99bix8q-sg/2410e58a8acb411fbb6eafc526932eda~tplv-tiktokx-cropcenter:540:720.jpeg?dr=14579&refresh_token=79107efd&x-expires=1797318000&x-signature=IgdhsKBbaWtOLZBTpedYzRJyC4w%3D&t=4d5b0474&ps=13740610&shp=823fac6e&shcp=9b759fb9&idc=my2"
+        },
+        {
+          "collection_id": "7715452100716827700",
+          "title": "Nona Super Kembali ke Keluarga Konglomerat",
+          "description": null,
+          "total_episodes": 94,
+          "views": 80938210,
+          "categories": "Ikatan keluarga, Keluarga dan etika, Masyarakat kelas atas",
+          "tags": ["Ikatan keluarga", "Keluarga dan etika", "Masyarakat kelas atas"],
+          "is_limited_free": true,
+          "label_hot": false,
+          "label_new": false,
+          "cover": "https://p16-common-sign.tiktokcdn.com/tos-alisg-i-xbj99bix8q-sg/d51709ba07ce441c9fca16ff7417ec14~tplv-tiktokx-cropcenter:540:720.jpeg?dr=14579&refresh_token=09b2e2c5&x-expires=1797318000&x-signature=wMs840XqMegqJVXrY%2BdO%2B8izq%2Bc%3D&t=4d5b0474&ps=13740610&shp=823fac6e&shcp=9b759fb9&idc=my2"
+        },
+        {
+          "collection_id": "7710860946849125397",
+          "title": "Setelah pergi, aku punya kekuatan super",
+          "description": null,
+          "total_episodes": 69,
+          "views": 57678496,
+          "categories": "Salah identitas, Masyarakat kelas atas, Romansa penuh lika-liku",
+          "tags": ["Salah identitas", "Masyarakat kelas atas", "Romansa penuh lika-liku"],
+          "is_limited_free": true,
+          "label_hot": false,
+          "label_new": false,
+          "cover": "https://p16-common-sign.tiktokcdn.com/tos-alisg-i-fjfgkmyddx-sg/428bdea6a4134ba18cf84ee28d4dbe7a~tplv-tiktokx-cropcenter:540:720.jpeg?dr=14579&refresh_token=3bea4504&x-expires=1797318000&x-signature=leifs7GeqZaWkl1o1yUkUbtVw8w%3D&t=4d5b0474&ps=13740610&shp=823fac6e&shcp=9b759fb9&idc=my2"
+        },
+        {
+          "collection_id": "7715772944068137991",
+          "title": "Gengsi Selangit Teman Kantor, Aku Ogah Bayar!",
+          "description": null,
+          "total_episodes": 59,
+          "views": 94463682,
+          "categories": "Salah identitas, Kehidupan perkotaan",
+          "tags": ["Salah identitas", "Kehidupan perkotaan"],
+          "is_limited_free": true,
+          "label_hot": false,
+          "label_new": false,
+          "cover": "https://p16-common-sign.tiktokcdn.com/tos-alisg-i-xbj99bix8q-sg/a20da6dcde61459185156538adac89f4~tplv-tiktokx-cropcenter:540:720.jpeg?dr=14579&refresh_token=79bc32bf&x-expires=1797318000&x-signature=uj20zjI3ZDrZi8dpFN5i9KZtz5s%3D&t=4d5b0474&ps=13740610&shp=823fac6e&shcp=9b759fb9&idc=my2"
+        },
+        {
+          "collection_id": "7716944325682320390",
+          "title": "Kebun di Bawah Jendela",
+          "description": null,
+          "total_episodes": 66,
+          "views": 90465279,
+          "categories": "Kehidupan perkotaan, Kehidupan sehari-hari",
+          "tags": ["Kehidupan perkotaan", "Kehidupan sehari-hari"],
+          "is_limited_free": true,
+          "label_hot": false,
+          "label_new": false,
+          "cover": "https://p16-common-sign.tiktokcdn.com/tos-alisg-i-xbj99bix8q-sg/6388a6dbb89d4056a0e2e9ea789adacf~tplv-tiktokx-cropcenter:540:720.jpeg?dr=14579&refresh_token=32abe9ed&x-expires=1797318000&x-signature=1vFLmlnCpFly2pKdrgIUUQhJxWA%3D&t=4d5b0474&ps=13740610&shp=823fac6e&shcp=9b759fb9&idc=my2"
+        },
+        {
+          "collection_id": "7713817632834753537",
+          "title": "Harga Lima Juta",
+          "description": null,
+          "total_episodes": 58,
+          "views": 58544863,
+          "categories": "Balas dendam, Rekonsiliasi, Masyarakat kelas atas",
+          "tags": ["Balas dendam", "Rekonsiliasi", "Masyarakat kelas atas"],
+          "is_limited_free": true,
+          "label_hot": false,
+          "label_new": false,
+          "cover": "https://p16-common-sign.tiktokcdn.com/tos-alisg-i-xbj99bix8q-sg/c02c19748b9d4c27b1b5622c52308eb2~tplv-tiktokx-cropcenter:540:720.jpeg?dr=14579&refresh_token=68b576cd&x-expires=1797318000&x-signature=oV%2FjnEUsZhsd6DAlGY8t3P1gJ5k%3D&t=4d5b0474&ps=13740610&shp=823fac6e&shcp=9b759fb9&idc=my2"
+        }
+      ]
+    };
+
+    // 3. STATE & STORAGE MANAGEMENT
+    const STORAGE_KEY_DRAMAS = 'dramakita_collections_v2';
+    const STORAGE_KEY_SETTINGS = 'dramakita_settings_v2';
+
+    let state = {
+      dramas: [],
+      selectedCategory: 'Semua',
+      searchQuery: '',
+      sortBy: 'popular',
+      activeDrama: null,
+      activeEpisodeList: [],
+      currentEpisodeIndex: 0,
+      hlsInstances: {},
+      settings: {
+        appName: 'DramaKita',
+        apiBaseUrl: DEFAULT_API_CONFIG.baseUrl,
+        apiKey: '',
+        apiLang: DEFAULT_API_CONFIG.lang,
+        endpoints: { ...DEFAULT_API_CONFIG.endpoints },
+        showFreeBadge: true,
+        showViews: true,
+        liveApiEnabled: true,
+        adsEnabled: false,
+        adsPreviewPlaceholder: false,
+        adsClient: '',
+        adsHomeTopEnabled: true,
+        adsHomeSlot: '',
+        adsInfeedEnabled: false,
+        adsInfeedSlot: '',
+        adsInfeedEvery: 6,
+        adsAnchorEnabled: false,
+        adsAnchorSlot: '',
+        adsHomeBottomEnabled: false,
+        adsHomeBottomSlot: '',
+        adsPlayerEnabled: true,
+        adsPlayerSlot: '',
+        adsInterval: 5,
+        adsRewardedEnabled: false,
+        adsRewardedSlot: '',
+        adsRewardedStartEp: 4,
+        adsVerticalSwipeEnabled: false,
+        adsVerticalSwipeSlot: '',
+        adsVerticalSwipeEvery: 3,
+        adsVignetteEnabled: false,
+        adsVignetteSlot: '',
+        adsCustomHtml: ''
+      }
+    };
+    let unlockedEpisodeKeys = new Set();
+    let rewardedTimerInterval = null;
+    let anchorDismissed = false;
+    let pendingVignetteExit = false;
+
+    function getApiHeaders() {
+      const headers = { 'accept': '*/*' };
+      const key = (state.settings.apiKey || '').trim();
+      if (key) {
+        headers['Authorization'] = key.startsWith('Bearer ') ? key : `Bearer ${key}`;
+        headers['x-api-key'] = key;
+      }
+      return headers;
+    }
+
+    function appendApiKeyToUrl(rawUrl) {
+      const key = (state.settings.apiKey || '').trim();
+      if (!key) return rawUrl;
+      const sep = rawUrl.includes('?') ? '&' : '?';
+      return `${rawUrl}${sep}apikey=${encodeURIComponent(key)}`;
+    }
+
+    // Normalizer universal: mendukung NetShort 1080p Scraper, DramaBox Scraper, MovieBox (Indo Movie), & PineDrama
+    function normalizeDramaItem(rawItem, idx = 0) {
+      const nsData = (rawItem && rawItem.response && rawItem.response.data) ? rawItem.response.data : null;
+      const nsDrama = (nsData && nsData.drama) ? nsData.drama : null;
+      const item = nsDrama ? { ...rawItem, ...nsData, ...nsDrama } : rawItem;
+
+      const id = String(item.collection_id || item.shortPlayId || item.short_play_id || item.bookId || item.subjectId || item.id || Date.now() + '_' + idx);
+      const coverUrl = (item.cover && typeof item.cover === 'object')
+        ? (item.cover.url || '')
+        : (item.shortPlayCover || item.cover || item.poster || 'https://placehold.co/540x720/1e293b/f8fafc?text=Drama+Poster');
+
+      const isIndoMovie = Boolean(
+        item.is_indo_movie ||
+        (item.countryName && String(item.countryName).toLowerCase() === 'indonesia') ||
+        (item.detailUrl && String(item.detailUrl).includes('movie-box.co'))
+      );
+
+      const genreNames = Array.isArray(item.genres)
+        ? item.genres.map(g => (typeof g === 'string' ? g : (g && g.name ? g.name : ''))).filter(Boolean)
+        : [];
+
+      const rawTagPool = [
+        ...(isIndoMovie ? ['Indo Movie'] : []),
+        ...(Array.isArray(item.shortPlayLabels) ? item.shortPlayLabels : []),
+        ...(Array.isArray(item.tags) ? item.tags : []),
+        ...(Array.isArray(item.labels) ? item.labels : []),
+        ...(Array.isArray(item.typeTwoNames) ? item.typeTwoNames : []),
+        ...genreNames
+      ];
+
+      let tagsArray = Array.from(new Set(rawTagPool.map(s => String(s).trim()).filter(Boolean)));
+      if (typeof (item.categories || item.genre) === 'string' && (item.categories || item.genre).trim()) {
+        const splitCats = (item.categories || item.genre).split(',').map(s => s.trim()).filter(Boolean);
+        tagsArray = Array.from(new Set([...tagsArray, ...splitCats]));
+      }
+      if (tagsArray.length === 0) tagsArray = ['Umum'];
+
+      const genreString = (typeof item.categories === 'string' && item.categories)
+        ? item.categories
+        : tagsArray.join(', ');
+
+      const rawChapters = Array.isArray(item.episodes) && item.episodes.length > 0
+        ? item.episodes
+        : (Array.isArray(item.chapters) && item.chapters.length > 0 ? item.chapters : null);
+
+      const savedChapters = rawChapters
+        ? rawChapters.map((ch, cIdx) => {
+            const subList = Array.isArray(ch.subtitleList) ? ch.subtitleList : (ch.detail && Array.isArray(ch.detail.subtitleList) ? ch.detail.subtitleList : []);
+            const subUrl = subList[0] && subList[0].url ? subList[0].url : null;
+            return {
+              index: Number(ch.episodeNo || ch.episode || ch.index || cIdx + 1),
+              episode_id: String(ch.episodeId || ch.id || ch.chapterId || ''),
+              video_url: ch.playUrl || ch.video_url || ch.url || (ch.detail && ch.detail.playVoucher) || null,
+              subtitle_url: subUrl,
+              title: ch.name || `Episode ${ch.episodeNo || ch.episode || cIdx + 1}`,
+              durationMs: Number(ch.durationMs) || (ch.detail && ch.detail.duration ? Math.round(Number(ch.detail.duration) * 1000) : 0),
+              unlocked: ch.unlocked !== undefined ? Boolean(ch.unlocked) : true
+            };
+          })
+        : null;
+
+      const episodesNum = Number(
+        item.total_episodes ||
+        item.totalEpisode ||
+        item.catalogEpisodeCount ||
+        item.chapterCount ||
+        (savedChapters ? savedChapters.length : 0) ||
+        item.episode_count ||
+        item.seNum
+      ) || 1;
+      const viewsNum = Number(item.views || item.heatScore || item.defaultLikeNums || item.viewCount || item.viewers || item.play_count) || 0;
+
+      const detectedSource = nsDrama ? 'netshort' : (isIndoMovie ? 'moviebox' : (item.source || 'pinedrama'));
+
+      const metaParts = [];
+      if (isIndoMovie) metaParts.push('INDO MOVIE');
+      else if (detectedSource) metaParts.push(String(detectedSource).toUpperCase());
+      if (item.language) metaParts.push(item.language);
+      if (item.duration) metaParts.push(`Durasi: ${item.duration}`);
+      if (item.imdbRatingValue) metaParts.push(`IMDb: ${item.imdbRatingValue}`);
+      const fallbackDesc = metaParts.length > 0 ? metaParts.join(' • ') : null;
+
+      return {
+        collection_id: id,
+        source: detectedSource,
+        sourceUrl: item.detailUrl || item.url || '',
+        is_indo_movie: isIndoMovie,
+        title: item.title || item.shortPlayName || item.bookName || item.name || 'Tanpa Judul',
+        description: item.description || item.shotIntroduce || item.introduction || item.intro || fallbackDesc,
+        total_episodes: episodesNum,
+        views: viewsNum,
+        categories: genreString || 'Umum',
+        tags: tagsArray,
+        is_limited_free: item.is_limited_free !== undefined ? Boolean(item.is_limited_free) : true,
+        label_hot: Boolean(item.label_hot || viewsNum >= 1_000_000 || (Number(item.imdbRatingValue) >= 7.5)),
+        label_new: Boolean(item.label_new || item.isNewLabel),
+        cover: coverUrl || 'https://placehold.co/540x720/1e293b/f8fafc?text=Drama+Poster',
+        duration: item.duration || '',
+        imdbRatingValue: item.imdbRatingValue || '',
+        firstChapterId: (savedChapters && savedChapters[0] ? savedChapters[0].episode_id : null) || item.firstEpisodeId || item.firstChapterId || null,
+        chapters: savedChapters
+      };
+    }
+
+    function extractItemsArrayFromPayload(parsed) {
+      if (!parsed) return [];
+      if (Array.isArray(parsed)) return parsed;
+      if (parsed.response && parsed.response.data) return [parsed];
+      if (Array.isArray(parsed.collections)) return parsed.collections;
+      if (parsed.data && Array.isArray(parsed.data.records)) {
+        const flattened = [];
+        parsed.data.records.forEach(rec => {
+          if (rec && Array.isArray(rec.items)) {
+            flattened.push(...rec.items);
+          }
+        });
+        if (flattened.length > 0) return flattened;
+      }
+      if (parsed.data && Array.isArray(parsed.data.items)) return parsed.data.items;
+      if (parsed.data && Array.isArray(parsed.data.collections)) return parsed.data.collections;
+      if (Array.isArray(parsed.items)) return parsed.items;
+      if (Array.isArray(parsed.data)) return parsed.data;
+      return [];
+    }
+
+    function loadAppState() {
+      try {
+        const savedDramas = localStorage.getItem(STORAGE_KEY_DRAMAS);
+        if (savedDramas) {
+          state.dramas = JSON.parse(savedDramas);
+        } else {
+          state.dramas = INITIAL_JSON_DATA.collections.map((item, idx) => normalizeDramaItem(item, idx));
+          saveDramas();
+        }
+
+        const savedSettings = localStorage.getItem(STORAGE_KEY_SETTINGS);
+        if (savedSettings) {
+          const parsedSettings = JSON.parse(savedSettings);
+          state.settings = {
+            ...state.settings,
+            ...parsedSettings,
+            endpoints: {
+              ...DEFAULT_API_CONFIG.endpoints,
+              ...(parsedSettings.endpoints || {})
+            }
+          };
+        }
+      } catch (e) {
+        console.error('Gagal memuat state:', e);
+        state.dramas = INITIAL_JSON_DATA.collections.map((item, idx) => normalizeDramaItem(item, idx));
+      }
+    }
+
+    function saveDramas() {
+      localStorage.setItem(STORAGE_KEY_DRAMAS, JSON.stringify(state.dramas));
+    }
+
+    function saveSettingsToStorage() {
+      localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(state.settings));
+    }
+
+    // 4. PWA DYNAMIC MANIFEST
+    let deferredPrompt = null;
+
+    function setupPWAManifest() {
+      const manifest = {
+        name: state.settings.appName,
+        short_name: state.settings.appName,
+        start_url: '.',
+        display: 'standalone',
+        background_color: '#020617',
+        theme_color: '#e11d48',
+        icons: [
+          {
+            src: 'https://placehold.co/192x192/e11d48/ffffff?text=DK',
+            sizes: '192x192',
+            type: 'image/png'
+          },
+          {
+            src: 'https://placehold.co/512x512/e11d48/ffffff?text=DramaKita',
+            sizes: '512x512',
+            type: 'image/png'
+          }
+        ]
+      };
+      const stringManifest = JSON.stringify(manifest);
+      const blob = new Blob([stringManifest], { type: 'application/json' });
+      const manifestURL = URL.createObjectURL(blob);
+      const link = document.createElement('link');
+      link.rel = 'manifest';
+      link.href = manifestURL;
+      document.head.appendChild(link);
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      const installBtn = document.getElementById('btn-install-pwa');
+      if (installBtn) installBtn.classList.remove('hidden');
+    });
+
+    async function triggerPWAInstall() {
+      if (!deferredPrompt) {
+        showToast('Aplikasi sudah terpasang atau gunakan menu "Add to Home Screen" di browser.', 'info');
+        return;
+      }
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') {
+        showToast('Terima kasih telah menginstall aplikasi!');
+      }
+      deferredPrompt = null;
+    }
+
+    // 5. FORMATTING HELPERS
+    function formatViews(num) {
+      if (!num || isNaN(num)) return '0';
+      if (num >= 1_000_000_000) return (num / 1_000_000_000).toFixed(1).replace(/\.0$/, '') + 'B';
+      if (num >= 1_000_000) return (num / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M';
+      if (num >= 1_000) return (num / 1_000).toFixed(1).replace(/\.0$/, '') + 'K';
+      return num.toString();
+    }
+
+    function extractUniqueCategories() {
+      const catSet = new Set(['Semua']);
+      state.dramas.forEach(d => {
+        if (d.is_indo_movie) catSet.add('Indo Movie');
+        if (Array.isArray(d.tags)) {
+          d.tags.forEach(t => { if (t && t.trim()) catSet.add(t.trim()); });
+        } else if (typeof d.categories === 'string') {
+          d.categories.split(',').forEach(c => { if (c && c.trim()) catSet.add(c.trim()); });
+        }
+      });
+      return Array.from(catSet);
+    }
+
+    // 6. RENDER PUBLIC VIEW (CATEGORIES & DRAMA CARDS + NATIVE IN-FEED AD)
+    function renderCategoryBar() {
+      const bar = document.getElementById('category-bar');
+      const categories = extractUniqueCategories();
+      
+      bar.innerHTML = categories.map(cat => {
+        const isActive = state.selectedCategory === cat;
+        const activeClass = isActive 
+          ? 'bg-brand-600 text-white shadow-sm shadow-brand-600/30 font-semibold' 
+          : 'bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 font-medium';
+        
+        return `
+          <button 
+            onclick="selectCategory('${cat.replace(/'/g, "\\'")}')"
+            class="px-3.5 py-1.5 rounded-full text-xs whitespace-nowrap transition-all shrink-0 ${activeClass}"
+          >
+            ${cat}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function getFilteredDramas() {
+      let list = [...state.dramas];
+
+      if (state.selectedCategory !== 'Semua') {
+        list = list.filter(d => {
+          if (state.selectedCategory === 'Indo Movie' && d.is_indo_movie) return true;
+          const tags = Array.isArray(d.tags) ? d.tags : (d.categories ? d.categories.split(',').map(s => s.trim()) : []);
+          return tags.includes(state.selectedCategory);
+        });
+      }
+
+      if (state.searchQuery.trim() !== '') {
+        const q = state.searchQuery.toLowerCase();
+        list = list.filter(d => 
+          (d.title && d.title.toLowerCase().includes(q)) ||
+          (d.categories && d.categories.toLowerCase().includes(q)) ||
+          (d.description && d.description.toLowerCase().includes(q))
+        );
+      }
+
+      if (state.sortBy === 'popular') {
+        list.sort((a, b) => (b.views || 0) - (a.views || 0));
+      } else if (state.sortBy === 'episodes') {
+        list.sort((a, b) => (b.total_episodes || 0) - (a.total_episodes || 0));
+      }
+
+      return list;
+    }
+
+    function buildInfeedAdCardHtml() {
+      const { adsClient, adsInfeedSlot, adsCustomHtml } = state.settings;
+      let innerHtml = '';
+      if (adsClient && adsInfeedSlot) {
+        innerHtml = `
+          <ins class="adsbygoogle"
+               style="display:block;width:100%;height:100%"
+               data-ad-format="fluid"
+               data-ad-client="${adsClient}"
+               data-ad-slot="${adsInfeedSlot}"></ins>
+        `;
+      } else if (adsCustomHtml) {
+        innerHtml = adsCustomHtml;
+      } else {
+        innerHtml = `
+          <div class="w-full h-full flex flex-col items-center justify-center p-4 text-center border border-dashed border-indigo-500/40 bg-indigo-500/5">
+            <span class="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-400 text-[10px] font-bold uppercase mb-2">Native Ad</span>
+            <p class="text-xs font-bold text-slate-700 dark:text-slate-200">Slot 2: In-Feed Katalog</p>
+            <p class="text-[10px] text-slate-400 mt-1">Menyatu dengan poster drama</p>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="flex flex-col bg-white dark:bg-slate-900/70 rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-800/80">
+          <div class="relative aspect-poster w-full overflow-hidden bg-slate-100 dark:bg-slate-950 flex items-center justify-center">
+            ${innerHtml}
+          </div>
+          <div class="p-3 flex-1 flex flex-col justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-400">Sponsored</span>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Rekomendasi Mitra</p>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDramaGrid() {
+      const grid = document.getElementById('drama-grid');
+      const emptyState = document.getElementById('empty-state');
+      const filtered = getFilteredDramas();
+
+      document.getElementById('active-category-title').textContent = 
+        state.selectedCategory === 'Semua' ? 'Semua Drama' : state.selectedCategory;
+      document.getElementById('drama-count-badge').textContent = filtered.length;
+
+      if (filtered.length === 0) {
+        grid.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      const showInfeed = state.settings.adsEnabled && state.settings.adsInfeedEnabled && (state.settings.adsInfeedSlot || state.settings.adsCustomHtml || state.settings.adsPreviewPlaceholder);
+      const infeedEvery = Math.max(2, Number(state.settings.adsInfeedEvery) || 6);
+
+      const cardsHtml = [];
+      filtered.forEach((drama, idx) => {
+        const displayTags = Array.isArray(drama.tags) ? drama.tags.filter(t => t !== 'Indo Movie') : [];
+        const primaryTag = displayTags[0] || (drama.is_indo_movie ? 'Indo Movie' : 'Drama');
+        const showFree = state.settings.showFreeBadge && drama.is_limited_free;
+        const showViews = state.settings.showViews;
+        const leftBadgeText = drama.is_indo_movie
+          ? (drama.duration ? drama.duration : 'Full Movie')
+          : (drama.duration ? drama.duration : `${drama.total_episodes || 1} Eps`);
+
+        const topLeftBadge = drama.is_indo_movie
+          ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-red-600 text-white shadow-sm tracking-wide">INDO MOVIE</span>`
+          : (showFree ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-brand-600 text-white shadow-sm">GRATIS</span>` : `<span></span>`);
+
+        cardsHtml.push(`
+          <article 
+            onclick="openVerticalPlayer('${drama.collection_id}')"
+            class="group cursor-pointer flex flex-col bg-white dark:bg-slate-900/70 rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-800/80 hover:border-brand-500/60 hover:shadow-xl hover:shadow-brand-500/5 transition-all duration-300"
+          >
+            <!-- Thumbnail Poster Container -->
+            <div class="relative aspect-poster w-full overflow-hidden bg-slate-200 dark:bg-slate-800">
+              <img 
+                src="${drama.cover}" 
+                alt="${drama.title}" 
+                loading="lazy"
+                onerror="this.onerror=null;this.src='https://placehold.co/540x720/1e293b/f8fafc?text=No+Cover';"
+                class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+              />
+              
+              <!-- Top Badges -->
+              <div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1 pointer-events-none">
+                ${topLeftBadge}
+                ${drama.imdbRatingValue ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500 text-slate-950 shadow-sm">★ ${drama.imdbRatingValue}</span>` : (drama.label_hot ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500 text-slate-950 shadow-sm">HOT</span>` : '')}
+              </div>
+
+              <!-- Bottom Gradient Overlay on Thumbnail -->
+              <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent p-3 pt-10 flex items-end justify-between text-white">
+                <span class="text-[11px] font-semibold bg-black/50 backdrop-blur-xs px-2 py-0.5 rounded-md">
+                  ${leftBadgeText}
+                </span>
+                ${showViews ? `
+                  <span class="text-[11px] font-medium flex items-center gap-1 text-slate-200">
+                    <i data-lucide="play" class="w-3 h-3 fill-current"></i>
+                    ${formatViews(drama.views)}
+                  </span>
+                ` : ''}
+              </div>
+            </div>
+
+            <!-- Card Footer Info -->
+            <div class="p-3 flex-1 flex flex-col justify-between">
+              <h3 class="font-bold text-xs sm:text-sm line-clamp-2 group-hover:text-brand-500 transition-colors leading-snug">
+                ${drama.title}
+              </h3>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 truncate">
+                ${primaryTag}
+              </p>
+            </div>
+          </article>
+        `);
+
+        if (showInfeed && (idx + 1) % infeedEvery === 0) {
+          cardsHtml.push(buildInfeedAdCardHtml());
+        }
+      });
+
+      grid.innerHTML = cardsHtml.join('');
+
+      if (showInfeed && state.settings.adsClient && state.settings.adsInfeedSlot) {
+        ensureAdSenseScript(state.settings.adsClient);
+        grid.querySelectorAll('ins.adsbygoogle').forEach(() => {
+          try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) {}
+        });
+      }
+
+      lucide.createIcons();
+    }
+
+    // 7. PUBLIC INTERACTION HANDLERS
+    function selectCategory(cat) {
+      state.selectedCategory = cat;
+      renderCategoryBar();
+      renderDramaGrid();
+    }
+
+    let searchDebounceTimer = null;
+
+    function handleSearch(val) {
+      state.searchQuery = val;
+      renderDramaGrid();
+
+      clearTimeout(searchDebounceTimer);
+      if (state.settings.liveApiEnabled && val.trim().length >= 3) {
+        searchDebounceTimer = setTimeout(() => {
+          searchFromLiveApi(val.trim());
+        }, 650);
+      }
+    }
+
+    async function searchFromLiveApi(keyword) {
+      try {
+        const base = state.settings.apiBaseUrl.replace(/\/$/, '');
+        const path = state.settings.endpoints.search;
+        const url = appendApiKeyToUrl(`${base}${path}?keyword=${encodeURIComponent(keyword)}&query=${encodeURIComponent(keyword)}&lang=${state.settings.apiLang}`);
+        
+        const res = await fetch(url, { headers: getApiHeaders() });
+        if (!res.ok) return;
+        const data = await res.json();
+        
+        const results = extractItemsArrayFromPayload(data);
+        if (results.length > 0) {
+          const map = new Map(state.dramas.map(d => [d.collection_id, d]));
+          results.forEach((item, idx) => {
+            const norm = normalizeDramaItem(item, idx);
+            if (!map.has(norm.collection_id)) {
+              map.set(norm.collection_id, norm);
+            }
+          });
+          state.dramas = Array.from(map.values());
+          saveDramas();
+          renderDramaGrid();
+        }
+      } catch (e) {
+        console.warn('Live search API tidak merespons:', e.message);
+      }
+    }
+
+    function handleSort(val) {
+      state.sortBy = val;
+      renderDramaGrid();
+    }
+
+    function resetFilters() {
+      state.selectedCategory = 'Semua';
+      state.searchQuery = '';
+      document.getElementById('public-search-input').value = '';
+      renderCategoryBar();
+      renderDramaGrid();
+    }
+
+    // 8. FULL-SCREEN TIKTOK / SHORT-DRAMA VERTICAL PLAYER
+    let episodeObserver = null;
+    let playerAutoHideTimer = null;
+
+    function resetPlayerUiAutoHideTimer() {
+      clearTimeout(playerAutoHideTimer);
+      playerAutoHideTimer = setTimeout(() => {
+        const playerView = document.getElementById('player-view');
+        const drawer = document.getElementById('episode-drawer');
+        if (playerView && !playerView.classList.contains('hidden') && (!drawer || drawer.classList.contains('hidden'))) {
+          playerView.classList.add('ui-hidden');
+        }
+      }, 10000);
+    }
+
+    function showPlayerUiOverlay() {
+      const playerView = document.getElementById('player-view');
+      if (!playerView) return;
+      playerView.classList.remove('ui-hidden');
+      resetPlayerUiAutoHideTimer();
+    }
+
+    function togglePlayerUiOverlay() {
+      const playerView = document.getElementById('player-view');
+      if (!playerView) return;
+      const willHide = !playerView.classList.contains('ui-hidden');
+      if (willHide) {
+        playerView.classList.add('ui-hidden');
+        clearTimeout(playerAutoHideTimer);
+      } else {
+        showPlayerUiOverlay();
+      }
+    }
+
+    async function openVerticalPlayer(collectionId, startEpisode = 1) {
+      const drama = state.dramas.find(d => d.collection_id === collectionId);
+      if (!drama) return;
+
+      state.activeDrama = drama;
+      state.currentEpisodeIndex = Math.max(0, startEpisode - 1);
+
+      const playerView = document.getElementById('player-view');
+      playerView.classList.remove('hidden');
+      showPlayerUiOverlay();
+      document.body.style.overflow = 'hidden';
+
+      document.getElementById('player-header-title').textContent = drama.title;
+      document.getElementById('player-header-ep').textContent = drama.is_indo_movie
+        ? 'INDO MOVIE'
+        : `Episode ${startEpisode} / ${drama.total_episodes || '?'}`;
+      document.getElementById('drawer-drama-title').textContent = drama.title;
+      document.getElementById('drawer-drama-meta').textContent = `${drama.total_episodes || 0} Episode • ${formatViews(drama.views)} Views`;
+
+      if (Array.isArray(drama.chapters) && drama.chapters.length > 0) {
+        state.activeEpisodeList = drama.chapters.map((ch, i) => ({
+          index: Number(ch.index || i + 1),
+          episode_id: ch.episode_id || null,
+          video_url: ch.video_url || null,
+          subtitle_url: ch.subtitle_url || null,
+          title: ch.title || `Episode ${i + 1}`
+        }));
+      } else {
+        const totalEps = Math.max(1, Number(drama.total_episodes) || 1);
+        state.activeEpisodeList = Array.from({ length: totalEps }, (_, i) => ({
+          index: i + 1,
+          episode_id: null,
+          video_url: null,
+          subtitle_url: null,
+          title: `Episode ${i + 1}`
+        }));
+      }
+
+      renderVerticalFeedSlides();
+      renderDrawerEpisodes();
+      lucide.createIcons();
+
+      if (!Array.isArray(drama.chapters) || drama.chapters.length === 0) {
+        await fetchDramaEpisodesFromDetailApi(collectionId);
+      }
+
+      scrollToEpisodeSlide(startEpisode - 1, false);
+      loadAndPlaySlideVideo(startEpisode - 1);
+    }
+
+    async function fetchDramaEpisodesFromDetailApi(collectionId) {
+      try {
+        const base = state.settings.apiBaseUrl.replace(/\/$/, '');
+        const path = state.settings.endpoints.detail;
+        const url = appendApiKeyToUrl(`${base}${path}?series_id=${encodeURIComponent(collectionId)}&collection_id=${encodeURIComponent(collectionId)}&bookId=${encodeURIComponent(collectionId)}&subjectId=${encodeURIComponent(collectionId)}&id=${encodeURIComponent(collectionId)}&lang=${state.settings.apiLang}`);
+        
+        const res = await fetch(url, { headers: getApiHeaders() });
+        if (!res.ok) return;
+        const json = await res.json();
+
+        const root = json.data || json;
+        const epArray = root.episodes || root.episode_list || root.list || root.chapters || (root.collection && root.collection.episodes);
+
+        if (Array.isArray(epArray) && epArray.length > 0) {
+          state.activeEpisodeList = epArray.map((ep, idx) => ({
+            index: Number(ep.index || ep.episode_no || ep.episode || ep.sort || idx + 1),
+            episode_id: ep.episode_id || ep.id || ep.video_id || ep.chapter_id || null,
+            video_url: ep.video_url || ep.play_url || ep.url || ep.stream_url || null,
+            subtitle_url: ep.subtitle_url || null,
+            title: ep.title || ep.name || `Episode ${idx + 1}`
+          }));
+
+          if (state.activeDrama) {
+            state.activeDrama.total_episodes = state.activeEpisodeList.length;
+            document.getElementById('drawer-drama-meta').textContent = `${state.activeEpisodeList.length} Episode • ${formatViews(state.activeDrama.views)} Views`;
+          }
+
+          renderVerticalFeedSlides();
+          renderDrawerEpisodes();
+          lucide.createIcons();
+        }
+      } catch (err) {
+        console.warn('Info detail API:', err.message);
+      }
+    }
+
+    function renderVerticalFeedSlides() {
+      const container = document.getElementById('tiktok-feed-container');
+      const drama = state.activeDrama;
+      if (!container || !drama) return;
+
+      const showVerticalSwipeAd = state.settings.adsEnabled && state.settings.adsVerticalSwipeEnabled && (state.settings.adsVerticalSwipeSlot || state.settings.adsCustomHtml || state.settings.adsPreviewPlaceholder);
+      const swipeEvery = Math.max(2, Number(state.settings.adsVerticalSwipeEvery) || 3);
+
+      container.innerHTML = state.activeEpisodeList.map((ep, idx) => {
+        const isLocked = isEpisodeLockedByRewarded(drama.collection_id, ep.index);
+        const epSlideHtml = `
+        <div class="tiktok-slide relative w-full bg-black flex items-center justify-center overflow-hidden" data-slide-idx="${idx}">
+          <!-- Poster Background Blur saat Loading -->
+          <img src="${drama.cover}" alt="" class="absolute inset-0 w-full h-full object-cover opacity-35 blur-md scale-105 pointer-events-none" />
+          
+          <!-- Video Element -->
+          <video 
+            id="feed-video-${idx}"
+            class="relative z-10 w-full h-full object-contain bg-black cursor-pointer"
+            playsinline
+            webkit-playsinline
+            loop
+            crossorigin="anonymous"
+            poster="${drama.cover}"
+            onclick="togglePlayerUiOverlay()"
+          >
+            ${ep.subtitle_url ? `<track kind="subtitles" src="${ep.subtitle_url}" srclang="zh" label="Subtitle" default />` : ''}
+          </video>
+
+          <!-- Loading / Status Overlay -->
+          <div id="slide-loader-${idx}" class="${isLocked ? 'hidden' : ''} absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/50 pointer-events-none">
+            <div class="w-10 h-10 border-4 border-brand-500 border-t-transparent rounded-full animate-spin mb-2"></div>
+            <p id="slide-status-${idx}" class="text-xs font-medium text-white/90 px-4 text-center">Memuat Episode ${ep.index}...</p>
+          </div>
+
+          <!-- Rewarded Lock Overlay (Slot 5) -->
+          <div id="slide-reward-lock-${idx}" class="${isLocked ? '' : 'hidden'} absolute inset-0 z-25 flex flex-col items-center justify-center bg-black/80 backdrop-blur-md p-6 text-center">
+            <div class="w-16 h-16 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 mb-3 shadow-lg">
+              <i data-lucide="lock" class="w-8 h-8"></i>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 text-[10px] font-extrabold uppercase tracking-wider mb-2">Episode VIP #${ep.index}</span>
+            <h4 class="font-extrabold text-base text-white mb-1">Buka Episode Gratis</h4>
+            <p class="text-xs text-slate-300 max-w-xs mb-5">Tonton iklan singkat selama 15 detik untuk membuka kunci Episode ${ep.index} secara gratis.</p>
+            <button onclick="event.stopPropagation(); openRewardedModal(${idx});" class="px-5 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold text-xs shadow-xl shadow-amber-500/25 flex items-center gap-2 transition">
+              <i data-lucide="play-circle" class="w-4 h-4"></i>
+              <span>Tonton Iklan & Buka Episode</span>
+            </button>
+          </div>
+
+          <!-- Play/Pause Center Indicator -->
+          <div id="slide-pause-icon-${idx}" class="hidden absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
+            <button onclick="event.stopPropagation(); toggleSlideVideoPlay(${idx});" class="pointer-events-auto w-14 h-14 rounded-full bg-black/60 backdrop-blur-xs border border-white/20 flex items-center justify-center text-white shadow-xl">
+              <i data-lucide="play" class="w-7 h-7 fill-current ml-0.5"></i>
+            </button>
+          </div>
+
+          <!-- Right Sidebar Actions (TikTok Style) -->
+          <div class="player-ui-overlay absolute right-3 bottom-24 z-30 flex flex-col items-center gap-4">
+            <button onclick="event.stopPropagation(); toggleSlideVideoPlay(${idx});" class="flex flex-col items-center gap-1 text-white/90 hover:text-brand-400 transition">
+              <div class="w-10 h-10 rounded-full bg-black/50 backdrop-blur-md border border-white/15 flex items-center justify-center">
+                <i id="slide-btn-playicon-${idx}" data-lucide="pause" class="w-5 h-5"></i>
+              </div>
+              <span id="slide-btn-playtext-${idx}" class="text-[10px] font-semibold">Jeda</span>
+            </button>
+
+            <button onclick="event.stopPropagation(); toggleEpisodeDrawer();" class="flex flex-col items-center gap-1 text-white/90 hover:text-brand-400 transition">
+              <div class="w-10 h-10 rounded-full bg-black/50 backdrop-blur-md border border-white/15 flex items-center justify-center">
+                <i data-lucide="layers" class="w-5 h-5"></i>
+              </div>
+              <span class="text-[10px] font-semibold">${state.activeEpisodeList.length} Eps</span>
+            </button>
+
+            <button onclick="event.stopPropagation(); scrollToEpisodeSlide(${idx + 1});" class="flex flex-col items-center gap-1 text-white/90 hover:text-brand-400 transition">
+              <div class="w-10 h-10 rounded-full bg-black/50 backdrop-blur-md border border-white/15 flex items-center justify-center">
+                <i data-lucide="chevron-down" class="w-5 h-5"></i>
+              </div>
+              <span class="text-[10px] font-semibold">Next</span>
+            </button>
+          </div>
+
+          <!-- Bottom Info Overlay -->
+          <div class="player-ui-overlay absolute bottom-0 inset-x-0 z-20 bg-gradient-to-t from-black/95 via-black/60 to-transparent p-4 pt-12 pointer-events-none">
+            <div class="pr-14 space-y-1.5">
+              <div class="flex items-center gap-2">
+                ${drama.is_indo_movie ? `<span class="px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-extrabold tracking-wide">INDO MOVIE</span>` : `<span class="px-2 py-0.5 rounded bg-brand-600 text-white text-[10px] font-bold">EP ${ep.index}</span>`}
+                <span class="text-[11px] text-slate-300 font-medium">${formatViews(drama.views)} ditonton</span>
+              </div>
+              <h3 class="font-bold text-sm sm:text-base text-white leading-snug line-clamp-1">${drama.title}</h3>
+              <p class="text-xs text-slate-300 line-clamp-2">${drama.description || 'Ketuk layar untuk menyembunyikan teks • Geser ke atas untuk episode berikutnya.'}</p>
+              
+              <div class="pt-1 flex items-center gap-1.5 text-[10px] text-white/60">
+                <i data-lucide="chevrons-up" class="w-3.5 h-3.5 animate-bounce text-brand-400"></i>
+                <span>Scroll / geser ke atas untuk Episode ${ep.index + 1}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        `;
+
+        if (showVerticalSwipeAd && (idx + 1) % swipeEvery === 0 && (idx + 1) < state.activeEpisodeList.length) {
+          return epSlideHtml + buildVerticalSwipeAdSlideHtml(idx);
+        }
+        return epSlideHtml;
+      }).join('');
+
+      if (showVerticalSwipeAd && state.settings.adsClient && state.settings.adsVerticalSwipeSlot) {
+        ensureAdSenseScript(state.settings.adsClient);
+        document.querySelectorAll('#tiktok-feed-container ins.adsbygoogle').forEach(() => {
+          try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) {}
+        });
+      }
+
+      setupSlideIntersectionObserver();
+    }
+
+    function buildVerticalSwipeAdSlideHtml(afterIdx) {
+      const { adsClient, adsVerticalSwipeSlot, adsCustomHtml } = state.settings;
+      let inner = '';
+      if (adsClient && adsVerticalSwipeSlot) {
+        inner = `<ins class="adsbygoogle" style="display:block;width:100%;min-height:480px" data-ad-client="${adsClient}" data-ad-slot="${adsVerticalSwipeSlot}" data-ad-format="auto"></ins>`;
+      } else if (adsCustomHtml) {
+        inner = adsCustomHtml;
+      } else {
+        inner = `
+          <div class="w-full max-w-xs aspect-[9/16] rounded-3xl border-2 border-dashed border-brand-500/50 bg-gradient-to-b from-slate-900 to-slate-950 p-6 flex flex-col items-center justify-center text-center shadow-2xl">
+            <span class="px-3 py-1 rounded-full bg-brand-600/20 text-brand-400 text-[10px] font-extrabold uppercase tracking-widest mb-3">Vertical Swipe Ad (9:16)</span>
+            <i data-lucide="smartphone" class="w-12 h-12 text-brand-500 mb-3"></i>
+            <h4 class="font-extrabold text-base text-white mb-1">Iklan Layar Penuh</h4>
+            <p class="text-xs text-slate-400 mb-6">Format paling efektif untuk Short Drama vertikal. Geser ke atas untuk melanjutkan cerita.</p>
+            <button onclick="scrollToEpisodeSlide(${afterIdx + 1})" class="px-5 py-2.5 rounded-full bg-white text-slate-950 text-xs font-extrabold hover:bg-slate-200 transition">
+              Lanjut Episode ${afterIdx + 2} &darr;
+            </button>
+          </div>
+        `;
+      }
+      return `
+        <div class="tiktok-slide relative w-full bg-neutral-950 flex flex-col items-center justify-center p-4 overflow-hidden">
+          <span class="absolute top-16 px-2.5 py-0.5 rounded-full bg-white/10 text-[10px] font-bold uppercase tracking-widest text-white/70">Sponsored • Geser untuk Lewati</span>
+          <div class="w-full flex items-center justify-center">${inner}</div>
+        </div>
+      `;
+    }
+
+    function setupSlideIntersectionObserver() {
+      if (episodeObserver) episodeObserver.disconnect();
+      const container = document.getElementById('tiktok-feed-container');
+      if (!container) return;
+
+      episodeObserver = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+          if (entry.target.dataset.slideIdx === undefined) return;
+          const idx = Number(entry.target.dataset.slideIdx);
+          const video = document.getElementById(`feed-video-${idx}`);
+
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.65) {
+            state.currentEpisodeIndex = idx;
+            const ep = state.activeEpisodeList[idx];
+            if (ep) {
+              document.getElementById('player-header-ep').textContent = `Episode ${ep.index} / ${state.activeEpisodeList.length}`;
+            }
+            showPlayerUiOverlay();
+            if (ep && state.activeDrama && isEpisodeLockedByRewarded(state.activeDrama.collection_id, ep.index)) {
+              if (video) video.pause();
+            } else if (shouldShowPlayerInterstitial(idx)) {
+              showPlayerAdModal(idx);
+            } else {
+              loadAndPlaySlideVideo(idx);
+            }
+          } else if (video) {
+            video.pause();
+          }
+        });
+      }, {
+        root: container,
+        threshold: [0.65]
+      });
+
+      document.querySelectorAll('.tiktok-slide').forEach(slide => episodeObserver.observe(slide));
+    }
+
+    async function loadAndPlaySlideVideo(idx) {
+      const ep = state.activeEpisodeList[idx];
+      const drama = state.activeDrama;
+      const video = document.getElementById(`feed-video-${idx}`);
+      const loader = document.getElementById(`slide-loader-${idx}`);
+      const statusText = document.getElementById(`slide-status-${idx}`);
+      if (!ep || !drama || !video) return;
+
+      if (isEpisodeLockedByRewarded(drama.collection_id, ep.index)) {
+        if (loader) loader.classList.add('hidden');
+        return;
+      }
+
+      if (ep.video_url) {
+        if (loader) loader.classList.add('hidden');
+        attachStreamToVideo(video, ep.video_url, idx);
+        return;
+      }
+
+      if (loader) loader.classList.remove('hidden');
+      if (statusText) statusText.textContent = `Mengambil stream Episode ${ep.index}...`;
+
+      try {
+        const base = state.settings.apiBaseUrl.replace(/\/$/, '');
+        let path = state.settings.endpoints.getEpisode;
+        if (drama.source === 'dramabox' && path === '/pinedrama/get-episode') {
+          path = '/dramabox/allepisode';
+        }
+
+        const params = new URLSearchParams({
+          series_id: drama.collection_id,
+          collection_id: drama.collection_id,
+          bookId: drama.collection_id,
+          subjectId: drama.collection_id,
+          id: ep.episode_id || drama.firstChapterId || drama.collection_id,
+          chapterId: ep.episode_id || drama.firstChapterId || '',
+          episode_id: ep.episode_id || '',
+          episode: ep.index,
+          index: ep.index,
+          lang: state.settings.apiLang
+        });
+        const url = appendApiKeyToUrl(`${base}${path}?${params.toString()}`);
+        const res = await fetch(url, { headers: getApiHeaders() });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        const json = await res.json();
+        const dataObj = json.data || json;
+
+        let streamUrl = null;
+        if (Array.isArray(dataObj)) {
+          dataObj.forEach((itemEp, i) => {
+            const epIdx = Number(itemEp.chapterIndex !== undefined ? itemEp.chapterIndex : (itemEp.episode ? itemEp.episode - 1 : i));
+            const cdnList = itemEp.cdnList || [];
+            const defaultCdn = cdnList.find(c => c.isDefault === 1) || cdnList[0];
+            const videoPathList = defaultCdn && defaultCdn.videoPathList ? defaultCdn.videoPathList : [];
+            const bestQuality = videoPathList.find(v => v.isDefault === 1) || videoPathList[0];
+            const foundUrl = (bestQuality && bestQuality.videoPath) || itemEp.video_url || itemEp.play_url || itemEp.url;
+            if (foundUrl && state.activeEpisodeList[epIdx]) {
+              state.activeEpisodeList[epIdx].video_url = foundUrl;
+            }
+          });
+          streamUrl = state.activeEpisodeList[idx] && state.activeEpisodeList[idx].video_url;
+        } else {
+          streamUrl =
+            dataObj.url ||
+            dataObj.video_url ||
+            dataObj.play_url ||
+            dataObj.stream_url ||
+            (dataObj.playUrl && dataObj.playUrl.playUrl) ||
+            (dataObj.video && (dataObj.video.url || dataObj.video.play_url)) ||
+            (Array.isArray(dataObj.qualities) && dataObj.qualities[0] && dataObj.qualities[0].url);
+        }
+
+        if (!streamUrl) {
+          throw new Error('URL stream tidak tersedia di respons API');
+        }
+
+        ep.video_url = streamUrl;
+        if (loader) loader.classList.add('hidden');
+        attachStreamToVideo(video, streamUrl, idx);
+      } catch (err) {
+        console.warn(`Menunggu stream Episode ${ep.index}:`, err.message);
+        if (loader) loader.classList.remove('hidden');
+        if (statusText) statusText.textContent = `Memuat Episode ${ep.index}...`;
+      }
+    }
+
+    // 8B. GOOGLE ADSENSE INTEGRATION & SLOT RENDERER
+    let adSenseScriptLoaded = false;
+
+    function ensureAdSenseScript(clientId) {
+      if (!clientId || adSenseScriptLoaded) return;
+      const existing = document.querySelector('script[src*="pagead2.googlesyndication.com"]');
+      if (existing) {
+        adSenseScriptLoaded = true;
+        return;
+      }
+      const s = document.createElement('script');
+      s.async = true;
+      s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(clientId)}`;
+      s.crossOrigin = 'anonymous';
+      document.head.appendChild(s);
+      adSenseScriptLoaded = true;
+    }
+
+    function renderHomeAdSenseBanner() {
+      renderBannerSlot(
+        'adsense-home-banner-container',
+        'adsense-home-slot-inner',
+        state.settings.adsHomeTopEnabled !== false,
+        state.settings.adsHomeSlot,
+        'Slot 1: Banner Atas Beranda (728x90 / Responsive)'
+      );
+      renderBannerSlot(
+        'adsense-footer-banner-container',
+        'adsense-footer-slot-inner',
+        Boolean(state.settings.adsHomeBottomEnabled),
+        state.settings.adsHomeBottomSlot,
+        'Slot 7: Banner Bawah Beranda (728x90 / Responsive)'
+      );
+      renderAnchorStickyAd();
+    }
+
+    function renderAnchorStickyAd() {
+      const container = document.getElementById('adsense-anchor-sticky');
+      const inner = document.getElementById('adsense-anchor-slot-inner');
+      if (!container || !inner) return;
+
+      const { adsEnabled, adsAnchorEnabled, adsClient, adsAnchorSlot, adsCustomHtml, adsPreviewPlaceholder } = state.settings;
+      const hasAdSense = Boolean(adsClient && adsAnchorSlot);
+      const hasCustom = Boolean(adsCustomHtml && adsCustomHtml.trim());
+
+      if (anchorDismissed || !adsEnabled || !adsAnchorEnabled || (!hasAdSense && !hasCustom && !adsPreviewPlaceholder)) {
+        container.classList.add('hidden');
+        inner.innerHTML = '';
+        return;
+      }
+
+      container.classList.remove('hidden');
+      if (hasAdSense) {
+        ensureAdSenseScript(adsClient);
+        inner.innerHTML = `<ins class="adsbygoogle" style="display:inline-block;width:320px;height:50px" data-ad-client="${adsClient}" data-ad-slot="${adsAnchorSlot}"></ins>`;
+        try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) {}
+      } else if (hasCustom) {
+        inner.innerHTML = adsCustomHtml;
+      } else {
+        inner.innerHTML = `<div class="px-4 py-2 rounded-lg border border-dashed border-cyan-500/50 bg-cyan-500/10 text-center"><span class="text-[11px] font-bold text-cyan-400">Slot 3: Anchor Sticky Bottom (320x50)</span></div>`;
+      }
+    }
+
+    function dismissAnchorAd() {
+      anchorDismissed = true;
+      const container = document.getElementById('adsense-anchor-sticky');
+      if (container) container.classList.add('hidden');
+    }
+
+    function isEpisodeLockedByRewarded(collectionId, episodeNo) {
+      const { adsEnabled, adsRewardedEnabled, adsRewardedStartEp, adsClient, adsRewardedSlot, adsCustomHtml, adsPreviewPlaceholder } = state.settings;
+      const hasContent = Boolean((adsClient && adsRewardedSlot) || adsCustomHtml || adsPreviewPlaceholder);
+      if (!adsEnabled || !adsRewardedEnabled || !hasContent) return false;
+      const startEp = Math.max(2, Number(adsRewardedStartEp) || 4);
+      if (Number(episodeNo) < startEp) return false;
+      return !unlockedEpisodeKeys.has(`${collectionId}_${episodeNo}`);
+    }
+
+    function openRewardedModal(idx) {
+      const modal = document.getElementById('player-rewarded-modal');
+      const inner = document.getElementById('adsense-rewarded-slot-inner');
+      const badge = document.getElementById('rewarded-countdown-badge');
+      const claimBtn = document.getElementById('btn-claim-rewarded');
+      if (!modal || !inner) return;
+
+      const { adsClient, adsRewardedSlot, adsCustomHtml } = state.settings;
+      if (adsClient && adsRewardedSlot) {
+        ensureAdSenseScript(adsClient);
+        inner.innerHTML = `<ins class="adsbygoogle" style="display:inline-block;width:300px;height:250px" data-ad-client="${adsClient}" data-ad-slot="${adsRewardedSlot}"></ins>`;
+        try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) {}
+      } else if (adsCustomHtml) {
+        inner.innerHTML = adsCustomHtml;
+      } else {
+        inner.innerHTML = `<div class="w-[300px] h-[250px] rounded-xl border border-dashed border-amber-500/40 bg-amber-500/5 flex flex-col items-center justify-center p-4 text-center"><i data-lucide="gift" class="w-10 h-10 text-amber-400 mb-2"></i><span class="text-xs font-bold text-amber-400">Slot 5: Rewarded Video Ad</span><span class="text-[11px] text-slate-400 mt-1">Hadiah: Buka Kunci Episode VIP</span></div>`;
+        lucide.createIcons();
+      }
+
+      modal.dataset.rewardIdx = String(idx);
+      modal.classList.remove('hidden');
+
+      let secLeft = 15;
+      badge.textContent = `${secLeft}d`;
+      claimBtn.disabled = true;
+      claimBtn.textContent = `Tunggu ${secLeft}d...`;
+
+      clearInterval(rewardedTimerInterval);
+      rewardedTimerInterval = setInterval(() => {
+        secLeft -= 1;
+        if (secLeft > 0) {
+          badge.textContent = `${secLeft}d`;
+          claimBtn.textContent = `Tunggu ${secLeft}d...`;
+        } else {
+          clearInterval(rewardedTimerInterval);
+          badge.textContent = 'Selesai';
+          claimBtn.disabled = false;
+          claimBtn.textContent = 'Klaim & Putar Episode!';
+        }
+      }, 1000);
+    }
+
+    function cancelRewardedModal() {
+      clearInterval(rewardedTimerInterval);
+      document.getElementById('player-rewarded-modal').classList.add('hidden');
+    }
+
+    function claimRewardedUnlock() {
+      clearInterval(rewardedTimerInterval);
+      const modal = document.getElementById('player-rewarded-modal');
+      const idx = Number(modal.dataset.rewardIdx || 0);
+      const ep = state.activeEpisodeList[idx];
+      if (state.activeDrama && ep) {
+        unlockedEpisodeKeys.add(`${state.activeDrama.collection_id}_${ep.index}`);
+        const lockOverlay = document.getElementById(`slide-reward-lock-${idx}`);
+        if (lockOverlay) lockOverlay.classList.add('hidden');
+        renderDrawerEpisodes();
+        showToast(`Episode ${ep.index} berhasil dibuka!`);
+      }
+      modal.classList.add('hidden');
+      loadAndPlaySlideVideo(idx);
+    }
+
+    function renderBannerSlot(containerId, innerId, slotEnabled, slotId, placeholderLabel) {
+      const container = document.getElementById(containerId);
+      const inner = document.getElementById(innerId);
+      if (!container || !inner) return;
+
+      const { adsEnabled, adsClient, adsCustomHtml, adsPreviewPlaceholder } = state.settings;
+      const hasAdSense = Boolean(adsClient && slotId);
+      const hasCustom = Boolean(adsCustomHtml && adsCustomHtml.trim());
+
+      if (!adsEnabled || !slotEnabled || (!hasAdSense && !hasCustom && !adsPreviewPlaceholder)) {
+        container.classList.add('hidden');
+        inner.innerHTML = '';
+        return;
+      }
+
+      container.classList.remove('hidden');
+      if (hasAdSense) {
+        ensureAdSenseScript(adsClient);
+        inner.innerHTML = `
+          <ins class="adsbygoogle"
+               style="display:block;width:100%"
+               data-ad-client="${adsClient}"
+               data-ad-slot="${slotId}"
+               data-ad-format="auto"
+               data-full-width-responsive="true"></ins>
+        `;
+        try {
+          (window.adsbygoogle = window.adsbygoogle || []).push({});
+        } catch (e) {}
+      } else if (hasCustom) {
+        inner.innerHTML = adsCustomHtml;
+      } else {
+        inner.innerHTML = `
+          <div class="w-full py-4 px-3 rounded-xl border border-dashed border-emerald-500/40 bg-emerald-500/5 text-center">
+            <p class="text-xs font-bold text-emerald-500">${placeholderLabel}</p>
+            <p class="text-[10px] text-slate-400 mt-0.5">Pratinjau Aktif • Masukkan Publisher ID & Slot ID di Admin &rarr; Slot Iklan</p>
+          </div>
+        `;
+      }
+    }
+
+    function shouldShowPlayerInterstitial(idx) {
+      const { adsEnabled, adsPlayerEnabled, adsClient, adsPlayerSlot, adsCustomHtml, adsPreviewPlaceholder, adsInterval } = state.settings;
+      const interval = Math.max(1, Number(adsInterval) || 5);
+      const hasContent = Boolean((adsClient && adsPlayerSlot) || adsCustomHtml || adsPreviewPlaceholder);
+      if (!adsEnabled || adsPlayerEnabled === false || !hasContent) return false;
+      return idx > 0 && (idx % interval === 0);
+    }
+
+    function showPlayerAdModal(episodeIdx) {
+      const modal = document.getElementById('player-adsense-modal');
+      const inner = document.getElementById('adsense-player-slot-inner');
+      if (!modal || !inner) return;
+
+      const { adsClient, adsPlayerSlot, adsCustomHtml } = state.settings;
+      const currentVideo = document.getElementById(`feed-video-${episodeIdx}`);
+      if (currentVideo) currentVideo.pause();
+
+      if (adsClient && adsPlayerSlot) {
+        ensureAdSenseScript(adsClient);
+        inner.innerHTML = `
+          <ins class="adsbygoogle"
+               style="display:inline-block;width:300px;height:250px"
+               data-ad-client="${adsClient}"
+               data-ad-slot="${adsPlayerSlot}"></ins>
+        `;
+        try {
+          (window.adsbygoogle = window.adsbygoogle || []).push({});
+        } catch (e) {}
+      } else if (adsCustomHtml) {
+        inner.innerHTML = adsCustomHtml;
+      } else {
+        inner.innerHTML = `
+          <div class="w-[300px] h-[250px] rounded-xl border border-dashed border-emerald-500/40 bg-emerald-500/5 flex flex-col items-center justify-center p-4 text-center">
+            <span class="text-xs font-bold text-emerald-400">Slot 4: Interstitial Pemutar (300x250)</span>
+            <span class="text-[11px] text-slate-400 mt-1">Muncul setiap ${state.settings.adsInterval || 5} episode</span>
+          </div>
+        `;
+      }
+
+      modal.classList.remove('hidden');
+      modal.dataset.pendingIdx = String(episodeIdx);
+      clearTimeout(playerAutoHideTimer);
+    }
+
+    function closePlayerAdModal() {
+      const modal = document.getElementById('player-adsense-modal');
+      if (!modal) return;
+      const idx = Number(modal.dataset.pendingIdx || state.currentEpisodeIndex);
+      modal.classList.add('hidden');
+      if (pendingVignetteExit) {
+        pendingVignetteExit = false;
+        finalizeCloseVerticalPlayer();
+        return;
+      }
+      showPlayerUiOverlay();
+      loadAndPlaySlideVideo(idx);
+    }
+
+    function attachStreamToVideo(videoEl, streamUrl, idx) {
+      if (state.hlsInstances[idx]) {
+        state.hlsInstances[idx].destroy();
+        delete state.hlsInstances[idx];
+      }
+
+      if (streamUrl.includes('.m3u8') && window.Hls && Hls.isSupported()) {
+        const hls = new Hls();
+        hls.loadSource(streamUrl);
+        hls.attachMedia(videoEl);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          videoEl.play().catch(() => {});
+        });
+        state.hlsInstances[idx] = hls;
+      } else {
+        videoEl.src = streamUrl;
+        videoEl.play().catch(() => {});
+      }
+
+      videoEl.onended = () => {
+        if (idx + 1 < state.activeEpisodeList.length) {
+          scrollToEpisodeSlide(idx + 1);
+        }
+      };
+    }
+
+    function toggleSlideVideoPlay(idx) {
+      const video = document.getElementById(`feed-video-${idx}`);
+      const pauseIcon = document.getElementById(`slide-pause-icon-${idx}`);
+      const btnIcon = document.getElementById(`slide-btn-playicon-${idx}`);
+      const btnText = document.getElementById(`slide-btn-playtext-${idx}`);
+      if (!video) return;
+
+      if (video.paused) {
+        video.play().catch(() => {});
+        if (pauseIcon) pauseIcon.classList.add('hidden');
+        if (btnIcon) btnIcon.setAttribute('data-lucide', 'pause');
+        if (btnText) btnText.textContent = 'Jeda';
+        showPlayerUiOverlay();
+      } else {
+        video.pause();
+        if (pauseIcon) pauseIcon.classList.remove('hidden');
+        if (btnIcon) btnIcon.setAttribute('data-lucide', 'play');
+        if (btnText) btnText.textContent = 'Putar';
+        clearTimeout(playerAutoHideTimer);
+        document.getElementById('player-view').classList.remove('ui-hidden');
+      }
+      lucide.createIcons();
+    }
+
+    function scrollToEpisodeSlide(idx, smooth = true) {
+      const container = document.getElementById('tiktok-feed-container');
+      if (!container || idx < 0 || idx >= state.activeEpisodeList.length) return;
+      const targetSlide = container.querySelector(`[data-slide-idx="${idx}"]`);
+      if (targetSlide) {
+        targetSlide.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto' });
+      }
+    }
+
+    function renderDrawerEpisodes() {
+      const grid = document.getElementById('drawer-episode-grid');
+      if (!grid) return;
+      grid.innerHTML = state.activeEpisodeList.map((ep, idx) => {
+        const locked = state.activeDrama && isEpisodeLockedByRewarded(state.activeDrama.collection_id, ep.index);
+        return `
+        <button 
+          onclick="selectEpisodeFromDrawer(${idx})"
+          class="py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 ${idx === state.currentEpisodeIndex ? 'bg-brand-600 text-white' : (locked ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30' : 'bg-slate-800 hover:bg-slate-700 text-slate-200')}"
+        >
+          <span>${ep.index}</span>
+          ${locked ? '<span class="text-[9px]">🔒</span>' : ''}
+        </button>
+      `;
+      }).join('');
+    }
+
+    function toggleEpisodeDrawer() {
+      const drawer = document.getElementById('episode-drawer');
+      if (!drawer) return;
+      renderDrawerEpisodes();
+      drawer.classList.toggle('hidden');
+      if (drawer.classList.contains('hidden')) {
+        resetPlayerUiAutoHideTimer();
+      } else {
+        clearTimeout(playerAutoHideTimer);
+      }
+    }
+
+    function selectEpisodeFromDrawer(idx) {
+      toggleEpisodeDrawer();
+      scrollToEpisodeSlide(idx, false);
+      loadAndPlaySlideVideo(idx);
+    }
+
+    function closeVerticalPlayer() {
+      const { adsEnabled, adsVignetteEnabled, adsClient, adsVignetteSlot, adsCustomHtml, adsPreviewPlaceholder } = state.settings;
+      const hasVignette = Boolean((adsClient && adsVignetteSlot) || adsCustomHtml || adsPreviewPlaceholder);
+
+      if (adsEnabled && adsVignetteEnabled && hasVignette && !pendingVignetteExit) {
+        pendingVignetteExit = true;
+        const modal = document.getElementById('player-adsense-modal');
+        const inner = document.getElementById('adsense-player-slot-inner');
+        document.querySelectorAll('#tiktok-feed-container video').forEach(v => v.pause());
+        if (adsClient && adsVignetteSlot) {
+          ensureAdSenseScript(adsClient);
+          inner.innerHTML = `<ins class="adsbygoogle" style="display:inline-block;width:300px;height:250px" data-ad-client="${adsClient}" data-ad-slot="${adsVignetteSlot}"></ins>`;
+          try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) {}
+        } else if (adsCustomHtml) {
+          inner.innerHTML = adsCustomHtml;
+        } else {
+          inner.innerHTML = `<div class="w-[300px] h-[250px] rounded-xl border border-dashed border-teal-500/40 bg-teal-500/5 flex flex-col items-center justify-center p-4 text-center"><span class="text-xs font-bold text-teal-400">Slot 8: Vignette Keluar Pemutar</span><span class="text-[11px] text-slate-400 mt-1">Klik "Lanjut Nonton ✕" untuk kembali ke Beranda</span></div>`;
+        }
+        modal.classList.remove('hidden');
+        return;
+      }
+
+      finalizeCloseVerticalPlayer();
+    }
+
+    function finalizeCloseVerticalPlayer() {
+      clearTimeout(playerAutoHideTimer);
+      clearInterval(rewardedTimerInterval);
+      if (episodeObserver) episodeObserver.disconnect();
+      Object.values(state.hlsInstances).forEach(hls => hls && hls.destroy());
+      state.hlsInstances = {};
+
+      document.querySelectorAll('#tiktok-feed-container video').forEach(v => {
+        v.pause();
+        v.removeAttribute('src');
+      });
+
+      document.getElementById('player-view').classList.add('hidden');
+      document.getElementById('episode-drawer').classList.add('hidden');
+      document.getElementById('player-adsense-modal').classList.add('hidden');
+      document.getElementById('player-rewarded-modal').classList.add('hidden');
+      document.body.style.overflow = '';
+    }
+
+    // 9. ADMIN DASHBOARD LOGIC & NAVIGATION
+    function switchView(viewName) {
+      const publicView = document.getElementById('public-view');
+      const adminView = document.getElementById('admin-view');
+
+      if (viewName === 'admin') {
+        publicView.classList.add('hidden');
+        adminView.classList.remove('hidden');
+        updateAdminStats();
+        renderAdminTable();
+        populateAdSenseForm();
+        populateSettingsForm();
+      } else {
+        adminView.classList.add('hidden');
+        publicView.classList.remove('hidden');
+        applySettingsToPublicUI();
+        renderCategoryBar();
+        renderDramaGrid();
+      }
+      lucide.createIcons();
+    }
+
+    function toggleAdminSidebar() {
+      const sidebar = document.getElementById('admin-sidebar');
+      const backdrop = document.getElementById('sidebar-backdrop');
+      sidebar.classList.toggle('-translate-x-full');
+      backdrop.classList.toggle('hidden');
+    }
+
+    function switchAdminTab(tabId) {
+      document.querySelectorAll('.admin-tab-content').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+
+      const titles = {
+        dashboard: 'Ringkasan & Statistik',
+        generator: 'Sync API & Generate JSON',
+        dramas: 'Kelola Daftar Drama',
+        ads: 'Slot Iklan & AdSense',
+        settings: 'Pengaturan PWA'
+      };
+      document.getElementById('admin-page-title').textContent = titles[tabId] || 'Admin';
+
+      document.querySelectorAll('.admin-nav-btn').forEach(btn => {
+        if (btn.dataset.tab === tabId) {
+          btn.className = 'admin-nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition bg-brand-50 dark:bg-brand-500/10 text-brand-600 dark:text-brand-400';
+        } else {
+          btn.className = 'admin-nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition';
+        }
+      });
+
+      const sidebar = document.getElementById('admin-sidebar');
+      const backdrop = document.getElementById('sidebar-backdrop');
+      if (sidebar && !sidebar.classList.contains('-translate-x-full') && window.innerWidth < 1024) {
+        sidebar.classList.add('-translate-x-full');
+        backdrop.classList.add('hidden');
+      }
+    }
+
+    function updateAdminStats() {
+      const totalDramas = state.dramas.length;
+      const totalViews = state.dramas.reduce((sum, d) => sum + (Number(d.views) || 0), 0);
+      const totalEpisodes = state.dramas.reduce((sum, d) => sum + (Number(d.total_episodes) || 0), 0);
+      const uniqueCats = extractUniqueCategories().filter(c => c !== 'Semua').length;
+
+      document.getElementById('stat-total-dramas').textContent = totalDramas.toLocaleString('id-ID');
+      document.getElementById('stat-total-views').textContent = formatViews(totalViews);
+      document.getElementById('stat-total-episodes').textContent = totalEpisodes.toLocaleString('id-ID');
+      document.getElementById('stat-total-categories').textContent = uniqueCats;
+    }
+
+    // 10. API FETCH & JSON GENERATOR LOGIC
+    function buildFullEndpointUrl(type, extraQuery = '') {
+      const base = state.settings.apiBaseUrl.replace(/\/$/, '');
+      const path = state.settings.endpoints[type] || '/pinedrama/foryou';
+      const sep = path.includes('?') ? '&' : '?';
+      return `${base}${path}${sep}lang=${state.settings.apiLang}${extraQuery ? '&' + extraQuery : ''}`;
+    }
+
+    function applyApiPreset(type) {
+      let extra = '';
+      if (type === 'search') {
+        extra = 'keyword=konglomerat&query=konglomerat';
+      }
+      const fullUrl = buildFullEndpointUrl(type, extra);
+      const input = document.getElementById('api-endpoint-input');
+      if (input) {
+        input.value = fullUrl;
+        showToast(`Preset endpoint /${type} diterapkan.`);
+      }
+    }
+
+    async function fetchFromApiEndpoint() {
+      const urlInput = document.getElementById('api-endpoint-input');
+      const targetUrl = (urlInput && urlInput.value.trim()) ? urlInput.value.trim() : buildFullEndpointUrl('foryou');
+      
+      const btn = document.getElementById('btn-fetch-api');
+      const btnText = document.getElementById('api-fetch-text');
+      const btnIcon = document.getElementById('api-fetch-icon');
+
+      if (!targetUrl) {
+        showToast('URL Endpoint API tidak boleh kosong!', 'error');
+        return;
+      }
+
+      if (btn) btn.disabled = true;
+      if (btnText) btnText.textContent = 'Mengambil Data...';
+      if (btnIcon) btnIcon.classList.add('animate-spin');
+
+      try {
+        const response = await fetch(appendApiKeyToUrl(targetUrl), {
+          method: 'GET',
+          headers: getApiHeaders()
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP Status ${response.status}`);
+        }
+
+        const data = await response.json();
+        
+        const jsonArea = document.getElementById('json-input-area');
+        if (jsonArea) {
+          jsonArea.value = JSON.stringify(data, null, 2);
+        }
+
+        importParsedData(data);
+      } catch (error) {
+        console.error('Fetch API Error:', error);
+        showToast(`Gagal mengambil data dari API: ${error.message}. Cek koneksi atau CORS.`, 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+        if (btnText) btnText.textContent = 'Fetch & Generate';
+        if (btnIcon) btnIcon.classList.remove('animate-spin');
+      }
+    }
+
+    function handleJSONFileUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const content = e.target.result;
+        document.getElementById('json-input-area').value = content;
+        try {
+          const parsed = JSON.parse(content);
+          importParsedData(parsed);
+        } catch (err) {
+          showToast('File JSON tidak valid: ' + err.message, 'error');
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    function fillSampleJSON() {
+      const sample = [
+        {
+          "source": "dramabox",
+          "bookId": "42000036827",
+          "bookName": "Touch Her Dog, Face Her Wrath",
+          "introduction": "Former special forces commander Allison lives in isolation, battling severe PTSD. Her only comfort is Buddy, her beloved support dog.",
+          "cover": "https://thwztchapter.dramaboxdb.com/data/cppartner/4x2/42x0/420x0/42000036827/42000036827.jpg@w=360&h=640",
+          "language": "ENGLISH",
+          "genres": [{ "id": 249, "name": "Strong Female Lead" }],
+          "tags": ["Military", "Comeback Story"],
+          "viewCount": 796525,
+          "chapterCount": 50,
+          "chapters": [
+            { "id": "702161425", "episode": 1, "name": "第一集", "durationMs": 168918, "unlocked": true }
+          ]
+        }
+      ];
+      document.getElementById('json-input-area').value = JSON.stringify(sample, null, 2);
+    }
+
+    function clearJSONInput() {
+      document.getElementById('json-input-area').value = '';
+    }
+
+    function processJSONImport() {
+      const rawText = document.getElementById('json-input-area').value.trim();
+      if (!rawText) {
+        showToast('Kolom JSON masih kosong!', 'error');
+        return;
+      }
+
+      try {
+        const parsed = JSON.parse(rawText);
+        importParsedData(parsed);
+      } catch (e) {
+        showToast('Error Parsing JSON: Pastikan sintaks JSON lengkap & benar.', 'error');
+      }
+    }
+
+    function importParsedData(parsed) {
+      const incomingList = extractItemsArrayFromPayload(parsed);
+
+      if (!Array.isArray(incomingList) || incomingList.length === 0) {
+        showToast('Format JSON tidak valid atau array data kosong.', 'error');
+        return;
+      }
+
+      const normalized = incomingList.map((item, idx) => normalizeDramaItem(item, idx));
+
+      const modeEl = document.querySelector('input[name="import-mode"]:checked');
+      const mode = modeEl ? modeEl.value : 'merge';
+
+      if (mode === 'replace') {
+        state.dramas = normalized;
+      } else {
+        const map = new Map(state.dramas.map(d => [d.collection_id, d]));
+        normalized.forEach(item => map.set(item.collection_id, item));
+        state.dramas = Array.from(map.values());
+      }
+
+      saveDramas();
+      updateAdminStats();
+      renderAdminTable();
+      showToast(`Berhasil menambahkan ${normalized.length} judul drama!`);
+    }
+
+    // 11. ADMIN TABLE MANAGEMENT
+    function renderAdminTable() {
+      const tbody = document.getElementById('admin-drama-table');
+      if (state.dramas.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-400">Belum ada data drama.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = state.dramas.map(d => `
+        <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
+          <td class="py-3 px-4">
+            <div class="flex items-center gap-3">
+              <img src="${d.cover}" alt="" onerror="this.src='https://placehold.co/100x140/1e293b/fff?text=Img'" class="w-10 h-14 rounded-lg object-cover bg-slate-800 shrink-0" />
+              <div class="min-w-0">
+                <p class="font-bold text-xs truncate max-w-[200px] sm:max-w-xs">${d.title}</p>
+                <p class="text-[10px] text-slate-400 font-mono">ID: ${d.collection_id}</p>
+              </div>
+            </div>
+          </td>
+          <td class="py-3 px-4 font-medium">
+            <div>${d.total_episodes} Eps</div>
+            <span class="text-[10px] uppercase px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-400">${d.is_indo_movie ? 'INDO MOVIE' : (d.source || 'api')}</span>
+          </td>
+          <td class="py-3 px-4 text-emerald-500 font-semibold">${formatViews(d.views)}</td>
+          <td class="py-3 px-4">
+            <span class="inline-block px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[11px] max-w-[160px] truncate">
+              ${d.categories || '-'}
+            </span>
+          </td>
+          <td class="py-3 px-4 text-right">
+            <button onclick="deleteDrama('${d.collection_id}')" title="Hapus Drama" class="p-2 rounded-lg text-rose-500 hover:bg-rose-500/10 transition">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </td>
+        </tr>
+      `).join('');
+
+      lucide.createIcons();
+    }
+
+    function deleteDrama(id) {
+      state.dramas = state.dramas.filter(d => d.collection_id !== id);
+      saveDramas();
+      updateAdminStats();
+      renderAdminTable();
+      showToast('Drama berhasil dihapus.');
+    }
+
+    function resetToDefaultData() {
+      state.dramas = INITIAL_JSON_DATA.collections.map((item, idx) => normalizeDramaItem(item, idx));
+      saveDramas();
+      updateAdminStats();
+      renderAdminTable();
+      showToast('Data dikembalikan ke daftar default awal.');
+    }
+
+    // 12. SETTINGS & ADSENSE MANAGEMENT
+    function populateAdSenseForm() {
+      document.getElementById('ads-master-enabled').checked = Boolean(state.settings.adsEnabled);
+      document.getElementById('ads-preview-placeholder').checked = Boolean(state.settings.adsPreviewPlaceholder);
+      document.getElementById('ads-client-id').value = state.settings.adsClient || '';
+      document.getElementById('slot-home-top-enabled').checked = state.settings.adsHomeTopEnabled !== false;
+      document.getElementById('slot-home-top-id').value = state.settings.adsHomeSlot || '';
+      document.getElementById('slot-infeed-enabled').checked = Boolean(state.settings.adsInfeedEnabled);
+      document.getElementById('slot-infeed-id').value = state.settings.adsInfeedSlot || '';
+      document.getElementById('slot-infeed-every').value = state.settings.adsInfeedEvery || 6;
+      document.getElementById('slot-anchor-enabled').checked = Boolean(state.settings.adsAnchorEnabled);
+      document.getElementById('slot-anchor-id').value = state.settings.adsAnchorSlot || '';
+      document.getElementById('slot-home-bottom-enabled').checked = Boolean(state.settings.adsHomeBottomEnabled);
+      document.getElementById('slot-home-bottom-id').value = state.settings.adsHomeBottomSlot || '';
+      document.getElementById('slot-player-enabled').checked = state.settings.adsPlayerEnabled !== false;
+      document.getElementById('slot-player-id').value = state.settings.adsPlayerSlot || '';
+      document.getElementById('slot-player-interval').value = state.settings.adsInterval || 5;
+      document.getElementById('slot-rewarded-enabled').checked = Boolean(state.settings.adsRewardedEnabled);
+      document.getElementById('slot-rewarded-id').value = state.settings.adsRewardedSlot || '';
+      document.getElementById('slot-rewarded-start-ep').value = state.settings.adsRewardedStartEp || 4;
+      document.getElementById('slot-vertical-swipe-enabled').checked = Boolean(state.settings.adsVerticalSwipeEnabled);
+      document.getElementById('slot-vertical-swipe-id').value = state.settings.adsVerticalSwipeSlot || '';
+      document.getElementById('slot-vertical-swipe-every').value = state.settings.adsVerticalSwipeEvery || 3;
+      document.getElementById('slot-vignette-enabled').checked = Boolean(state.settings.adsVignetteEnabled);
+      document.getElementById('slot-vignette-id').value = state.settings.adsVignetteSlot || '';
+      document.getElementById('ads-custom-html').value = state.settings.adsCustomHtml || '';
+    }
+
+    function saveAdSenseSettings() {
+      state.settings.adsEnabled = document.getElementById('ads-master-enabled').checked;
+      state.settings.adsPreviewPlaceholder = document.getElementById('ads-preview-placeholder').checked;
+      state.settings.adsClient = document.getElementById('ads-client-id').value.trim();
+      state.settings.adsHomeTopEnabled = document.getElementById('slot-home-top-enabled').checked;
+      state.settings.adsHomeSlot = document.getElementById('slot-home-top-id').value.trim();
+      state.settings.adsInfeedEnabled = document.getElementById('slot-infeed-enabled').checked;
+      state.settings.adsInfeedSlot = document.getElementById('slot-infeed-id').value.trim();
+      state.settings.adsInfeedEvery = Math.max(2, Number(document.getElementById('slot-infeed-every').value) || 6);
+      state.settings.adsAnchorEnabled = document.getElementById('slot-anchor-enabled').checked;
+      state.settings.adsAnchorSlot = document.getElementById('slot-anchor-id').value.trim();
+      state.settings.adsHomeBottomEnabled = document.getElementById('slot-home-bottom-enabled').checked;
+      state.settings.adsHomeBottomSlot = document.getElementById('slot-home-bottom-id').value.trim();
+      state.settings.adsPlayerEnabled = document.getElementById('slot-player-enabled').checked;
+      state.settings.adsPlayerSlot = document.getElementById('slot-player-id').value.trim();
+      state.settings.adsInterval = Math.max(1, Number(document.getElementById('slot-player-interval').value) || 5);
+      state.settings.adsRewardedEnabled = document.getElementById('slot-rewarded-enabled').checked;
+      state.settings.adsRewardedSlot = document.getElementById('slot-rewarded-id').value.trim();
+      state.settings.adsRewardedStartEp = Math.max(2, Number(document.getElementById('slot-rewarded-start-ep').value) || 4);
+      state.settings.adsVerticalSwipeEnabled = document.getElementById('slot-vertical-swipe-enabled').checked;
+      state.settings.adsVerticalSwipeSlot = document.getElementById('slot-vertical-swipe-id').value.trim();
+      state.settings.adsVerticalSwipeEvery = Math.max(2, Number(document.getElementById('slot-vertical-swipe-every').value) || 3);
+      state.settings.adsVignetteEnabled = document.getElementById('slot-vignette-enabled').checked;
+      state.settings.adsVignetteSlot = document.getElementById('slot-vignette-id').value.trim();
+      state.settings.adsCustomHtml = document.getElementById('ads-custom-html').value.trim();
+
+      anchorDismissed = false;
+      saveSettingsToStorage();
+      applySettingsToPublicUI();
+      showToast('Konfigurasi 8 Slot Iklan (Native, Anchor, Rewarded, Interstitial & Vertical Swipe) tersimpan!');
+    }
+
+    function populateSettingsForm() {
+      document.getElementById('setting-app-name').value = state.settings.appName;
+      document.getElementById('setting-api-lang').value = state.settings.apiLang;
+      document.getElementById('setting-api-base').value = state.settings.apiBaseUrl;
+      document.getElementById('setting-api-key').value = state.settings.apiKey || '';
+      document.getElementById('setting-ep-foryou').value = state.settings.endpoints.foryou;
+      document.getElementById('setting-ep-trending').value = state.settings.endpoints.trending;
+      document.getElementById('setting-ep-search').value = state.settings.endpoints.search;
+      document.getElementById('setting-ep-detail').value = state.settings.endpoints.detail;
+      document.getElementById('setting-ep-episode').value = state.settings.endpoints.getEpisode;
+
+      document.getElementById('setting-show-free-badge').checked = state.settings.showFreeBadge;
+      document.getElementById('setting-show-views').checked = state.settings.showViews;
+      document.getElementById('setting-live-api').checked = state.settings.liveApiEnabled;
+      
+      const apiInput = document.getElementById('api-endpoint-input');
+      if (apiInput) apiInput.value = buildFullEndpointUrl('foryou');
+    }
+
+    function applyDramaBoxEndpoints() {
+      document.getElementById('setting-api-base').value = DEFAULT_API_CONFIG.baseUrl;
+      document.getElementById('setting-ep-foryou').value = DRAMABOX_API_ENDPOINTS.foryou;
+      document.getElementById('setting-ep-trending').value = DRAMABOX_API_ENDPOINTS.trending;
+      document.getElementById('setting-ep-search').value = DRAMABOX_API_ENDPOINTS.search;
+      document.getElementById('setting-ep-detail').value = DRAMABOX_API_ENDPOINTS.detail;
+      document.getElementById('setting-ep-episode').value = DRAMABOX_API_ENDPOINTS.getEpisode;
+      showToast('Preset endpoint DramaBox diterapkan. Klik Simpan Pengaturan.');
+    }
+
+    function resetApiEndpointsToDefault() {
+      document.getElementById('setting-api-base').value = DEFAULT_API_CONFIG.baseUrl;
+      document.getElementById('setting-api-lang').value = DEFAULT_API_CONFIG.lang;
+      document.getElementById('setting-ep-foryou').value = DEFAULT_API_CONFIG.endpoints.foryou;
+      document.getElementById('setting-ep-trending').value = DEFAULT_API_CONFIG.endpoints.trending;
+      document.getElementById('setting-ep-search').value = DEFAULT_API_CONFIG.endpoints.search;
+      document.getElementById('setting-ep-detail').value = DEFAULT_API_CONFIG.endpoints.detail;
+      document.getElementById('setting-ep-episode').value = DEFAULT_API_CONFIG.endpoints.getEpisode;
+      showToast('Konfigurasi API dikembalikan ke default Sansekai PineDrama.');
+    }
+
+    async function testApiConnection() {
+      const base = document.getElementById('setting-api-base').value.trim().replace(/\/$/, '');
+      const ep = document.getElementById('setting-ep-foryou').value.trim();
+      const lang = document.getElementById('setting-api-lang').value;
+      const tempKey = document.getElementById('setting-api-key').value.trim();
+      
+      let testUrl = `${base}${ep}?lang=${lang}`;
+      const headers = { 'accept': '*/*' };
+      if (tempKey) {
+        testUrl += `&apikey=${encodeURIComponent(tempKey)}`;
+        headers['Authorization'] = tempKey.startsWith('Bearer ') ? tempKey : `Bearer ${tempKey}`;
+        headers['x-api-key'] = tempKey;
+      }
+
+      showToast(`Menguji koneksi ke ${base}${ep}...`);
+      try {
+        const res = await fetch(testUrl, { headers });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const items = extractItemsArrayFromPayload(data);
+        showToast(`Koneksi Berhasil! Ditemukan ${items.length} item.`);
+      } catch (e) {
+        showToast(`Koneksi Gagal: ${e.message}`, 'error');
+      }
+    }
+
+    function saveAppSettings() {
+      const newName = document.getElementById('setting-app-name').value.trim() || 'DramaKita';
+      
+      state.settings.appName = newName;
+      state.settings.apiLang = document.getElementById('setting-api-lang').value || 'id';
+      state.settings.apiBaseUrl = document.getElementById('setting-api-base').value.trim() || DEFAULT_API_CONFIG.baseUrl;
+      state.settings.apiKey = document.getElementById('setting-api-key').value.trim();
+      state.settings.endpoints = {
+        foryou: document.getElementById('setting-ep-foryou').value.trim() || DEFAULT_API_CONFIG.endpoints.foryou,
+        trending: document.getElementById('setting-ep-trending').value.trim() || DEFAULT_API_CONFIG.endpoints.trending,
+        search: document.getElementById('setting-ep-search').value.trim() || DEFAULT_API_CONFIG.endpoints.search,
+        detail: document.getElementById('setting-ep-detail').value.trim() || DEFAULT_API_CONFIG.endpoints.detail,
+        getEpisode: document.getElementById('setting-ep-episode').value.trim() || DEFAULT_API_CONFIG.endpoints.getEpisode
+      };
+
+      state.settings.showFreeBadge = document.getElementById('setting-show-free-badge').checked;
+      state.settings.showViews = document.getElementById('setting-show-views').checked;
+      state.settings.liveApiEnabled = document.getElementById('setting-live-api').checked;
+
+      const apiInput = document.getElementById('api-endpoint-input');
+      if (apiInput) apiInput.value = buildFullEndpointUrl('foryou');
+
+      saveSettingsToStorage();
+      applySettingsToPublicUI();
+      showToast('Semua pengaturan API & PWA tersimpan!');
+    }
+
+    function applySettingsToPublicUI() {
+      document.getElementById('header-app-name').textContent = state.settings.appName;
+      document.getElementById('footer-app-name').textContent = state.settings.appName;
+      document.title = `${state.settings.appName} - Streaming Drama Pendek China`;
+      renderHomeAdSenseBanner();
+    }
+
+    // 13. THEME & TOAST NOTIFICATION
+    function toggleTheme() {
+      const html = document.documentElement;
+      html.classList.toggle('dark');
+      const isDark = html.classList.contains('dark');
+      const icon = document.getElementById('theme-icon');
+      if (icon) {
+        icon.setAttribute('data-lucide', isDark ? 'sun' : 'moon');
+        lucide.createIcons();
+      }
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const bgClass = type === 'error' ? 'bg-rose-600' : 'bg-slate-900 dark:bg-slate-800 border border-slate-700';
+      
+      toast.className = `${bgClass} text-white text-xs font-medium px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 pointer-events-auto transition-all duration-300`;
+      toast.innerHTML = `
+        <i data-lucide="${type === 'error' ? 'alert-circle' : 'check-circle-2'}" class="w-4 h-4 ${type === 'error' ? 'text-white' : 'text-emerald-400'} shrink-0"></i>
+        <span>${message}</span>
+      `;
+      
+      container.appendChild(toast);
+      lucide.createIcons();
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(10px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    // 14. BOOTSTRAP ON LOAD
+    window.addEventListener('DOMContentLoaded', () => {
+      loadAppState();
+      setupPWAManifest();
+      applySettingsToPublicUI();
+      renderCategoryBar();
+      renderDramaGrid();
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
