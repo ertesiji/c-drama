@@ -2,6 +2,12 @@ name = "dramakita-api"
 main = "src/index.js"
 compatibility_date = "2026-12-14"
 
+[[d1_databases]]
+binding = "DB"
+database_name = "dramakita-db"
+database_id = "9a0ec4d0-5e34-4896-ac03-3b2a41ff3c5e"
+
 [vars]
 UPSTREAM_API_BASE = "https://api.sansekai.my.id/api"
+# Replace "*" with the exact production website origin before launch.
 ALLOWED_ORIGIN = "*"
