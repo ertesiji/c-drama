@@ -37,6 +37,7 @@ export default {
         service: "DramaKita API",
         status: "ready",
         upstreamConfigured: Boolean(env.UPSTREAM_API_BASE),
+        databaseBound: Boolean(env.DB),
       }, 200, cors);
     }
 
@@ -53,7 +54,7 @@ export default {
       return json({ error: "API route is not allowed" }, 403, cors);
     }
 
-    const base = (env.UPSTREAM_API_BASE || "").replace(/\/+$/, "");
+    const base = (env.UPSTREAM_API_BASE || "").replace(/\\/+$/, "");
     if (!base) return json({ error: "UPSTREAM_API_BASE is not configured" }, 500, cors);
 
     const target = new URL(base + upstreamPath);
@@ -84,7 +85,7 @@ export default {
         status: upstream.status,
         headers: responseHeaders,
       });
-    } catch (error) {
+    } catch {
       return json({ error: "Upstream API request failed" }, 502, cors);
     }
   },
